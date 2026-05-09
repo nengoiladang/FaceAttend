@@ -1,7 +1,3 @@
-# Bỏ qua dữ liệu ảnh và vector
-data/
-uploads/
-
 # Bỏ qua môi trường ảo (nếu có)
 .venv/
 env/
