@@ -89,9 +89,10 @@ jobs:
       - name: Build backend image
         run: |
           docker build \
+            -f ./backend/Dockerfile \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-backend:${{ github.sha }} \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-backend:latest \
-            ./backend
+            .
 
       - name: Build frontend user image
         run: |
@@ -115,7 +116,7 @@ jobs:
             -f ./backend/Dockerfile \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-worker:${{ github.sha }} \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-worker:latest \
-            ./backend
+            .
 
       - name: Push backend image
         run: |
