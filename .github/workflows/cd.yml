@@ -14,6 +14,10 @@ jobs:
     name: Build and Push Docker Images
     runs-on: ubuntu-latest
 
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,11 +28,19 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2
 
+      - name: Validate Docker Hub credentials
+        shell: bash
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Missing Docker Hub secrets. Add DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository secrets."
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         uses: docker/login-action@v2
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
 
       - name: Build and push backend image
         uses: docker/build-push-action@v4
@@ -37,8 +49,8 @@ jobs:
           file: ./backend/Dockerfile
           push: true
           tags: |
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-backend:latest
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-backend:${{ github.sha }}
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-backend:latest
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-backend:${{ github.sha }}
 
       - name: Build and push frontend image
         uses: docker/build-push-action@v4
@@ -50,8 +62,8 @@ jobs:
             VITE_VISIBLE_ROLES=student
           push: true
           tags: |
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-user:latest
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-user:${{ github.sha }}
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-frontend-user:latest
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-frontend-user:${{ github.sha }}
 
       - name: Build and push admin frontend image
         uses: docker/build-push-action@v4
@@ -63,8 +75,8 @@ jobs:
             VITE_VISIBLE_ROLES=admin,teacher
           push: true
           tags: |
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-admin:latest
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-admin:${{ github.sha }}
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-frontend-admin:latest
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-frontend-admin:${{ github.sha }}
 
       - name: Build and push worker image
         uses: docker/build-push-action@v4
@@ -73,5 +85,5 @@ jobs:
           file: ./worker/Dockerfile
           push: true
           tags: |
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-worker:latest
-            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-worker:${{ github.sha }}
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-worker:latest
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/face-attendance-worker:${{ github.sha }}

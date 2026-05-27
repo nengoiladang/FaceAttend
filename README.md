@@ -166,7 +166,7 @@ CD chỉ chạy khi `push` vào `main`. Nó sẽ:
 - Build image backend, frontend user, frontend admin và worker
 - Push các image lên Docker Hub với tag là `${{ github.sha }}`
 
-Chuẩn bị secrets `DOCKERHUB_USERNAME` và `DOCKERHUB_TOKEN` trước khi bật workflow.
+Chuẩn bị secrets `DOCKERHUB_USERNAME` và `DOCKERHUB_TOKEN` trong repository settings trước khi bật workflow. Nếu thiếu 2 secrets này, workflow sẽ dừng sớm với thông báo rõ ràng thay vì lỗi ở step login.
 
 Nếu muốn push thủ công từ máy local:
 
