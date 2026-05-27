@@ -11,18 +11,18 @@ global:
     collection: "face_embeddings"
 
 backend:
-  image: "24022271/face-backend:latest"
+  image: "ghcr.io/nengoiladang/face-attendance-backend:latest"
   port: 8000
 
 celeryWorker:
-  image: "24022271/face-celery-worker:latest"
+  image: "ghcr.io/nengoiladang/face-attendance-worker:latest"
 
 frontendUser:
-  image: "24022271/face-frontend-user:latest"
+  image: "ghcr.io/nengoiladang/face-attendance-frontend-user:latest"
   port: 5173
 
 frontendAdmin:
-  image: "24022271/face-frontend-admin:latest"
+  image: "ghcr.io/nengoiladang/face-attendance-frontend-admin:latest"
   port: 5174
 
 postgres:

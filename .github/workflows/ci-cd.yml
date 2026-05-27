@@ -65,7 +65,7 @@ jobs:
     needs:
       - docker-compose-check
 
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/helmchartk8s'
 
     permissions:
       contents: read
@@ -113,7 +113,7 @@ jobs:
       - name: Build worker image
         run: |
           docker build \
-            -f ./backend/Dockerfile \
+            -f ./worker/Dockerfile \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-worker:${{ github.sha }} \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-worker:latest \
             .
