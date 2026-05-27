@@ -6,6 +6,7 @@ import {
   closeSession,
   deleteSession,
 } from '../api/sessionApi'
+import { getClasses } from '../api/classApi'
 
 function SessionsPage() {
   const [sessions, setSessions] = useState([])
@@ -13,12 +14,12 @@ function SessionsPage() {
   const [error, setError] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [keyword, setKeyword] = useState('')
+  const [classes, setClasses] = useState([])
+  const [classLoading, setClassLoading] = useState(false)
 
   const [form, setForm] = useState({
     sessionName: '',
     classId: '',
-    startTime: '',
-    endTime: '',
   })
 
   const fetchSessions = async () => {
@@ -34,6 +35,27 @@ function SessionsPage() {
       setError('Cannot load attendance sessions.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchClasses = async () => {
+    try {
+      setClassLoading(true)
+
+      const data = await getClasses()
+      setClasses(data || [])
+
+      if (!form.classId && data.length > 0) {
+        setForm((prev) => ({
+          ...prev,
+          classId: data[0].id,
+        }))
+      }
+    } catch (error) {
+      console.error(error)
+      setError('Cannot load classes.')
+    } finally {
+      setClassLoading(false)
     }
   }
 
@@ -74,21 +96,22 @@ function SessionsPage() {
       await createSession({
         sessionName: form.sessionName,
         classId: form.classId,
-        startTime: form.startTime,
-        endTime: form.endTime,
       })
 
       setForm({
         sessionName: '',
         classId: '',
-        startTime: '',
-        endTime: '',
       })
 
       await fetchSessions()
     } catch (error) {
       console.error(error)
-      setError('Cannot create attendance session.')
+      const backendMessage = error.response?.data?.detail
+      setError(
+        backendMessage
+          ? `Cannot create attendance session: ${backendMessage}`
+          : 'Cannot create attendance session.'
+      )
     } finally {
       setLoading(false)
     }
@@ -186,6 +209,7 @@ function SessionsPage() {
 
   useEffect(() => {
     fetchSessions()
+    fetchClasses()
   }, [])
 
   return (
@@ -231,45 +255,25 @@ function SessionsPage() {
 
           <div>
             <label className='block font-semibold mb-2'>
-              Class ID
+              Class
             </label>
 
-            <input
+            <select
               name='classId'
               value={form.classId}
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: AI-01'
-            />
+              disabled={classLoading}
+            >
+              <option value=''>Select a class</option>
+              {classes.map((classItem) => (
+                <option key={classItem.id} value={classItem.id}>
+                  {classItem.id} - {classItem.name || classItem.className || 'Unnamed class'}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div>
-            <label className='block font-semibold mb-2'>
-              Start Time
-            </label>
-
-            <input
-              name='startTime'
-              type='datetime-local'
-              value={form.startTime}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-            />
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              End Time
-            </label>
-
-            <input
-              name='endTime'
-              type='datetime-local'
-              value={form.endTime}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-            />
-          </div>
         </div>
 
         <button
@@ -349,14 +353,6 @@ function SessionsPage() {
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Start Time
-                  </th>
-
-                  <th className='text-left p-3 border-b'>
-                    End Time
-                  </th>
-
-                  <th className='text-left p-3 border-b'>
                     Status
                   </th>
 
@@ -383,14 +379,6 @@ function SessionsPage() {
 
                     <td className='p-3 border-b'>
                       {session.classId}
-                    </td>
-
-                    <td className='p-3 border-b'>
-                      {session.startTime || '-'}
-                    </td>
-
-                    <td className='p-3 border-b'>
-                      {session.endTime || '-'}
                     </td>
 
                     <td className='p-3 border-b'>

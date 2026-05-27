@@ -3,11 +3,15 @@ import {
   getStudents,
   createStudent,
   deleteStudent,
+  registerStudentFace,
 } from '../api/studentApi'
+import { getClasses } from '../api/classApi'
 
 function StudentsPage() {
   const [students, setStudents] = useState([])
+  const [classes, setClasses] = useState([])
   const [loading, setLoading] = useState(false)
+  const [classLoading, setClassLoading] = useState(false)
   const [error, setError] = useState('')
 
   const [form, setForm] = useState({
@@ -15,7 +19,9 @@ function StudentsPage() {
     fullName: '',
     classId: '',
     email: '',
+    password: '',
     faceImage: '',
+    faceFile: null,
   })
 
   const fetchStudents = async () => {
@@ -31,6 +37,29 @@ function StudentsPage() {
       setError('Cannot load students from backend.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchClasses = async () => {
+    try {
+      setClassLoading(true)
+
+      const data = await getClasses()
+      setClasses(data || [])
+
+      setForm((prev) => {
+        if (prev.classId || data.length === 0) return prev
+
+        return {
+          ...prev,
+          classId: data[0].id,
+        }
+      })
+    } catch (error) {
+      console.error(error)
+      setError('Cannot load classes.')
+    } finally {
+      setClassLoading(false)
     }
   }
 
@@ -54,6 +83,7 @@ function StudentsPage() {
       setForm((prev) => ({
         ...prev,
         faceImage: reader.result,
+        faceFile: file,
       }))
     }
 
@@ -68,24 +98,42 @@ function StudentsPage() {
       return
     }
 
+    if (!form.password) {
+      setError('Please fill password for the student.')
+      return
+    }
+
     try {
       setLoading(true)
       setError('')
 
-      await createStudent(form)
+      const createdStudent = await createStudent(form)
+
+      const createdStudentId = createdStudent?.id || createdStudent?.studentId
+
+      if (createdStudentId && form.faceFile) {
+        await registerStudentFace(createdStudentId, form.faceFile)
+      }
 
       setForm({
         studentId: '',
         fullName: '',
         classId: '',
         email: '',
+        password: '',
         faceImage: '',
+        faceFile: null,
       })
 
       await fetchStudents()
     } catch (error) {
       console.error(error)
-      setError('Cannot create student.')
+      const backendMessage = error.response?.data?.detail
+      setError(
+        backendMessage
+          ? `Cannot create student: ${backendMessage}`
+          : 'Cannot create student.'
+      )
     } finally {
       setLoading(false)
     }
@@ -105,11 +153,16 @@ function StudentsPage() {
       await deleteStudent(studentId)
 
       setStudents((prev) =>
-        prev.filter((student) => student.studentId !== studentId)
+        prev.filter((student) => (student.id || student.studentId) !== studentId)
       )
     } catch (error) {
       console.error(error)
-      setError('Cannot delete student.')
+      const backendMessage = error.response?.data?.detail
+      setError(
+        backendMessage
+          ? `Cannot delete student: ${backendMessage}`
+          : 'Cannot delete student.'
+      )
     } finally {
       setLoading(false)
     }
@@ -117,6 +170,7 @@ function StudentsPage() {
 
   useEffect(() => {
     fetchStudents()
+    fetchClasses()
   }, [])
 
   return (
@@ -179,13 +233,20 @@ function StudentsPage() {
               Class ID
             </label>
 
-            <input
+            <select
               name='classId'
               value={form.classId}
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: AI-01'
-            />
+              disabled={classLoading}
+            >
+              <option value=''>Select a class</option>
+              {classes.map((classItem) => (
+                <option key={classItem.id} value={classItem.id}>
+                  {classItem.id} - {classItem.name || classItem.className || 'Unnamed class'}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -199,6 +260,21 @@ function StudentsPage() {
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
               placeholder='Example: student@gmail.com'
+            />
+          </div>
+
+          <div>
+            <label className='block font-semibold mb-2'>
+              Password
+            </label>
+
+            <input
+              name='password'
+              type='password'
+              value={form.password}
+              onChange={handleChange}
+              className='w-full border rounded-lg px-3 py-2'
+              placeholder='Example: password123'
             />
           </div>
         </div>
@@ -291,9 +367,9 @@ function StudentsPage() {
 
               <tbody>
                 {students.map((student) => (
-                  <tr key={student.studentId}>
+                  <tr key={student.id || student.studentId}>
                     <td className='p-3 border-b'>
-                      {student.studentId}
+                      {student.studentCode || student.student_code || student.studentId}
                     </td>
 
                     <td className='p-3 border-b'>
@@ -311,7 +387,7 @@ function StudentsPage() {
                     <td className='p-3 border-b'>
                       <button
                         onClick={() =>
-                          handleDelete(student.studentId)
+                          handleDelete(student.id || student.studentId)
                         }
                         className='bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600'
                       >

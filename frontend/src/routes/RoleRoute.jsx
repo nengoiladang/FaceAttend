@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom'
 import { getRole, isAuthenticated } from '../utils/authStorage'
 
-function RoleRoute({ allowedRoles, children }) {
+function RoleRoute({ allowedRoles, redirectTo = '/dashboard', children }) {
   if (!isAuthenticated()) {
     return <Navigate to='/login' replace />
   }
@@ -9,7 +9,7 @@ function RoleRoute({ allowedRoles, children }) {
   const role = getRole()
 
   if (!allowedRoles.includes(role)) {
-    return <Navigate to='/attendance' replace />
+    return <Navigate to={redirectTo} replace />
   }
 
   return children

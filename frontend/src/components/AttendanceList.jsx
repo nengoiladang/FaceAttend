@@ -23,6 +23,7 @@ function AttendanceList({attendanceList,})
                 <div className='flex items-center justify-between mb-3'>
                   <h3 className='text-xl font-semibold'>
                     {entry.student?.name ||
+                      entry.student?.fullName ||
                       'Unknown'}
                   </h3>
 
@@ -32,10 +33,7 @@ function AttendanceList({attendanceList,})
                 </div>
 
                 <p className='mb-2 text-gray-700'>
-                  <strong>
-                    Confidence:
-                  </strong>{' '}
-                  {entry.confidence}
+                  
                 </p>
 
                 <p className='text-gray-500 text-sm'>

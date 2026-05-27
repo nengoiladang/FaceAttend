@@ -1,40 +1,99 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getAttendanceHistory } from '../api/historyApi'
+import { getClasses } from '../api/classApi'
+import { getSessions } from '../api/sessionApi'
 
 function HistoryPage() {
   const [history, setHistory] = useState([])
+  const [classes, setClasses] = useState([])
+  const [sessions, setSessions] = useState([])
   const [classId, setClassId] = useState('')
-  const [date, setDate] = useState('')
+  const [sessionId, setSessionId] = useState('')
   const [loading, setLoading] = useState(false)
+  const [filterLoading, setFilterLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const fetchHistory = async () => {
+  const selectedClassSessions = useMemo(() => {
+    if (!classId) return sessions
+    return sessions.filter((session) => session.classId === classId)
+  }, [sessions, classId])
+
+  const fetchFilters = async () => {
+    try {
+      setFilterLoading(true)
+      const [classData, sessionData] = await Promise.all([
+        getClasses(),
+        getSessions(),
+      ])
+
+      const classList = Array.isArray(classData) ? classData : []
+      const sessionList = sessionData.sessions || sessionData || []
+
+      setClasses(classList)
+      setSessions(sessionList)
+
+      if (!classId && classList.length > 0) {
+        setClassId(classList[0].id)
+      }
+    } catch (fetchError) {
+      console.error(fetchError)
+      setError('Cannot load class/session filters.')
+    } finally {
+      setFilterLoading(false)
+    }
+  }
+
+  const fetchHistory = async (overrides = {}) => {
     try {
       setLoading(true)
       setError('')
 
       const data = await getAttendanceHistory({
-        classId,
-        date,
+        classId: overrides.classId ?? classId,
+        sessionId: overrides.sessionId ?? sessionId,
       })
 
-      setHistory(data.history || data || [])
-    } catch (error) {
-      console.error(error)
-      setError('Cannot load attendance history.')
+      const records = data.data || data.history || data || []
+      setHistory(records)
+    } catch (fetchError) {
+      console.error(fetchError)
+      const backendMessage = fetchError.response?.data?.detail
+      setError(
+        backendMessage
+          ? `Cannot load attendance history: ${backendMessage}`
+          : 'Cannot load attendance history.'
+      )
     } finally {
       setLoading(false)
     }
   }
 
   const clearFilters = () => {
-    setClassId('')
-    setDate('')
+    const firstClassId = classes[0]?.id || ''
+    setClassId(firstClassId)
+    setSessionId('')
+    fetchHistory({ classId: firstClassId, sessionId: '' })
+  }
+
+  const handleClassChange = (event) => {
+    const nextClassId = event.target.value
+    setClassId(nextClassId)
+    setSessionId('')
+  }
+
+  const handleSessionChange = (event) => {
+    setSessionId(event.target.value)
   }
 
   useEffect(() => {
-    fetchHistory()
+    fetchFilters()
   }, [])
+
+  useEffect(() => {
+    if (classId) {
+      fetchHistory({ classId, sessionId: '' })
+    }
+  }, [classId])
 
   return (
     <div className='space-y-6'>
@@ -44,7 +103,7 @@ function HistoryPage() {
         </h1>
 
         <p className='text-gray-500'>
-          View and filter attendance records by class and date.
+          View attendance records by class and session.
         </p>
       </div>
 
@@ -65,30 +124,44 @@ function HistoryPage() {
               Class ID
             </label>
 
-            <input
+            <select
               value={classId}
-              onChange={(e) => setClassId(e.target.value)}
+              onChange={handleClassChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: AI-01'
-            />
+              disabled={filterLoading}
+            >
+              <option value=''>Select a class</option>
+              {classes.map((classItem) => (
+                <option key={classItem.id} value={classItem.id}>
+                  {classItem.id} - {classItem.name || classItem.className || 'Unnamed class'}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
             <label className='block font-semibold mb-2'>
-              Date
+              Session
             </label>
 
-            <input
-              type='date'
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
+            <select
+              value={sessionId}
+              onChange={handleSessionChange}
               className='w-full border rounded-lg px-3 py-2'
-            />
+              disabled={filterLoading || selectedClassSessions.length === 0}
+            >
+              <option value=''>All sessions</option>
+              {selectedClassSessions.map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.id} - {session.sessionName || session.session_name || 'Unnamed session'}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className='flex items-end gap-3'>
             <button
-              onClick={fetchHistory}
+              onClick={() => fetchHistory()}
               disabled={loading}
               className='bg-blue-500 text-white px-5 py-2 rounded-lg hover:bg-blue-600 disabled:bg-gray-400'
             >
@@ -113,7 +186,7 @@ function HistoryPage() {
           </h2>
 
           <button
-            onClick={fetchHistory}
+            onClick={() => fetchHistory()}
             disabled={loading}
             className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
           >
@@ -151,6 +224,10 @@ function HistoryPage() {
                   </th>
 
                   <th className='text-left p-3 border-b'>
+                    Session
+                  </th>
+
+                  <th className='text-left p-3 border-b'>
                     Student ID
                   </th>
 
@@ -169,47 +246,56 @@ function HistoryPage() {
               </thead>
 
               <tbody>
-                {history.map((item, index) => (
-                  <tr key={item.id || index}>
-                    <td className='p-3 border-b'>
-                      {item.date || '-'}
-                    </td>
+                {history.map((item, index) => {
+                  const recognizedAt = item.recognized_at || item.created_at || item.createdAt || ''
+                  const recognizedDate = recognizedAt ? new Date(recognizedAt) : null
 
-                    <td className='p-3 border-b'>
-                      {item.time || item.createdAt || '-'}
-                    </td>
+                  return (
+                    <tr key={item.id || index}>
+                      <td className='p-3 border-b'>
+                        {recognizedDate ? recognizedDate.toLocaleDateString() : '-'}
+                      </td>
 
-                    <td className='p-3 border-b'>
-                      {item.classId || '-'}
-                    </td>
+                      <td className='p-3 border-b'>
+                        {recognizedDate ? recognizedDate.toLocaleTimeString() : '-'}
+                      </td>
 
-                    <td className='p-3 border-b'>
-                      {item.studentId || item.student?.studentId || '-'}
-                    </td>
+                      <td className='p-3 border-b'>
+                        {item.class_id || item.classId || '-'}
+                      </td>
 
-                    <td className='p-3 border-b'>
-                      {item.fullName || item.student?.fullName || '-'}
-                    </td>
+                      <td className='p-3 border-b'>
+                        {item.session_id || item.sessionId || '-'}
+                      </td>
 
-                    <td className='p-3 border-b'>
-                      <span
-                        className={
-                          item.status === 'PRESENT'
-                            ? 'bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-semibold'
-                            : 'bg-red-100 text-red-700 px-3 py-1 rounded-full text-sm font-semibold'
-                        }
-                      >
-                        {item.status || 'UNKNOWN'}
-                      </span>
-                    </td>
+                      <td className='p-3 border-b'>
+                        {item.student_id || item.studentId || item.student?.studentId || item.student?.id || item.student_code || '-'}
+                      </td>
 
-                    <td className='p-3 border-b'>
-                      {typeof item.confidence === 'number'
-                        ? `${Math.round(item.confidence * 100)}%`
-                        : '-'}
-                    </td>
-                  </tr>
-                ))}
+                      <td className='p-3 border-b'>
+                        {item.student_name || item.student?.fullName || item.student?.full_name || item.student?.name || '-'}
+                      </td>
+
+                      <td className='p-3 border-b'>
+                        <span
+                          className={
+                            item.status === 'present' || item.status === 'PRESENT'
+                              ? 'bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-semibold'
+                              : 'bg-red-100 text-red-700 px-3 py-1 rounded-full text-sm font-semibold'
+                          }
+                        >
+                          {item.status || 'UNKNOWN'}
+                        </span>
+                      </td>
+
+                      <td className='p-3 border-b'>
+                        {typeof item.confidence === 'number'
+                          ? `${Math.round(item.confidence * 100)}%`
+                          : '-'}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

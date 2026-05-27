@@ -14,12 +14,22 @@ function Sidebar() {
     {
       label: 'Dashboard',
       path: '/dashboard',
-      roles: ['admin'],
+      roles: ['student'],
     },
     {
       label: 'Attendance',
       path: '/attendance',
-      roles: ['admin', 'teacher', 'student'],
+      roles: ['admin', 'teacher'],
+    },
+    {
+      label: 'Classes',
+      path: '/classes',
+      roles: ['admin', 'teacher'],
+    },
+    {
+      label: 'Sessions',
+      path: '/sessions',
+      roles: ['admin', 'teacher'],
     },
     {
       label: 'Students',
@@ -34,11 +44,6 @@ function Sidebar() {
     {
       label: 'History',
       path: '/history',
-      roles: ['admin', 'teacher'],
-    },
-    {
-      label: 'Sessions',
-      path: '/sessions',
       roles: ['admin', 'teacher'],
     },
     {

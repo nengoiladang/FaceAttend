@@ -1,0 +1,120 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: attendance_db
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:alpine
+    ports:
+      - "6379:6379"
+
+  qdrant:
+    image: qdrant/qdrant
+    ports:
+      - "6333:6333"
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin123
+      MINIO_ROOT_PASSWORD: admin123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - .:/app
+    depends_on:
+      - postgres
+      - redis
+      - qdrant
+      - minio
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_BACKEND_URL: redis://redis:6379/1
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: admin123
+      MINIO_SECRET_KEY: admin123
+      MINIO_SECURE: "false"
+      MINIO_ATTENDANCE_BUCKET: attendance-frames
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6333"
+      QDRANT_COLLECTION: face_embeddings
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: attendance_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    command: >
+      sh -c "uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    working_dir: /app/worker
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+      - qdrant
+      - minio
+    environment:
+      PYTHONUNBUFFERED: "1"
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_BACKEND_URL: redis://redis:6379/1
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: admin123
+      MINIO_SECRET_KEY: admin123
+      MINIO_SECURE: "false"
+      MINIO_ATTENDANCE_BUCKET: attendance-frames
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6333"
+      QDRANT_COLLECTION: face_embeddings
+    command: >
+      sh -c "pip install --no-cache-dir celery redis minio qdrant-client deepface tensorflow tf-keras &&
+      celery -A worker:celery_app worker --loglevel=info --hostname=face-worker@%h"
+
+  frontend-user:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.user
+    volumes:
+      - .:/app
+      - /app/frontend/node_modules
+    depends_on:
+      - backend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+      VITE_VISIBLE_ROLES: student
+    ports:
+      - "5173:5173"
+
+  frontend-admin:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.admin
+    volumes:
+      - .:/app
+      - /app/frontend/node_modules
+    depends_on:
+      - backend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+      VITE_VISIBLE_ROLES: admin,teacher
+    ports:
+      - "5174:5174"

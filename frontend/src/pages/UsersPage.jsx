@@ -18,7 +18,7 @@ function UsersPage() {
         fullName: '',
         email: '',
         password: '',
-        role: 'student',
+        role: 'teacher',
     })
 
     const fetchUsers = async () => {
@@ -31,14 +31,17 @@ function UsersPage() {
             setUsers(data.users || data || [])
         } catch (error) {
             console.error(error)
-            setError('Cannot load users from backend.')
+            const msg = error?.response?.data?.detail || error?.message || String(error)
+            setError(`Cannot load users: ${msg}`)
         } finally {
             setLoading(false)
         }
     }
 
     const filteredUsers = useMemo(() => {
-        return users.filter((user) => {
+        return users
+            .filter((u) => u.role !== 'student')
+            .filter((user) => {
             const matchKeyword =
                 user.fullName?.toLowerCase().includes(keyword.toLowerCase()) ||
                 user.email?.toLowerCase().includes(keyword.toLowerCase())
@@ -77,13 +80,14 @@ function UsersPage() {
                 fullName: '',
                 email: '',
                 password: '',
-                role: 'student',
+                role: 'teacher',
             })
 
             await fetchUsers()
         } catch (error) {
             console.error(error)
-            setError('Cannot create user.')
+            const msg = error?.response?.data?.detail || error?.message || String(error)
+            setError(`Cannot create user: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -108,7 +112,8 @@ function UsersPage() {
             )
         } catch (error) {
             console.error(error)
-            setError('Cannot update user role.')
+            const msg = error?.response?.data?.detail || error?.message || String(error)
+            setError(`Cannot update user role: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -133,7 +138,8 @@ function UsersPage() {
             )
         } catch (error) {
             console.error(error)
-            setError('Cannot update user status.')
+            const msg = error?.response?.data?.detail || error?.message || String(error)
+            setError(`Cannot update user status: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -157,7 +163,8 @@ function UsersPage() {
             )
         } catch (error) {
             console.error(error)
-            setError('Cannot delete user.')
+            const msg = error?.response?.data?.detail || error?.message || String(error)
+            setError(`Cannot delete user: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -234,7 +241,7 @@ function UsersPage() {
                             value={form.password}
                             onChange={handleChange}
                             className='w-full border rounded-lg px-3 py-2'
-                            placeholder='Temporary password'
+                            placeholder='Example: password123'
                         />
                     </div>
 
@@ -251,7 +258,6 @@ function UsersPage() {
                         >
                             <option value='admin'>Admin</option>
                             <option value='teacher'>Teacher</option>
-                            <option value='student'>Student</option>
                         </select>
                     </div>
                 </div>
@@ -293,7 +299,6 @@ function UsersPage() {
                             <option value='all'>All roles</option>
                             <option value='admin'>Admin</option>
                             <option value='teacher'>Teacher</option>
-                            <option value='student'>Student</option>
                         </select>
 
                         <button
@@ -370,7 +375,6 @@ function UsersPage() {
                                             >
                                                 <option value='admin'>admin</option>
                                                 <option value='teacher'>teacher</option>
-                                                <option value='student'>student</option>
                                             </select>
                                         </td>
 

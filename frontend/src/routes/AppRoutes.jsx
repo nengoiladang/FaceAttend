@@ -8,6 +8,7 @@ import {
 import DashboardPage from '../pages/DashboardPage'
 import AttendancePage from '../pages/AttendancePage'
 import StudentsPage from '../pages/StudentsPage'
+import ClassesPage from '../pages/ClassesPage'
 import HistoryPage from '../pages/HistoryPage'
 import LoginPage from '../pages/LoginPage'
 
@@ -37,22 +38,22 @@ function AppRoutes() {
         <Route
           path='/dashboard'
           element={
-            <AdminRoute>
+            <RoleRoute allowedRoles={['student']} redirectTo='/students'>
               <MainLayout>
                 <DashboardPage />
               </MainLayout>
-            </AdminRoute>
+            </RoleRoute>
           }
         />
 
         <Route
           path='/attendance'
           element={
-            <ProtectedRoute>
+            <RoleRoute allowedRoles={['admin', 'teacher']} redirectTo='/dashboard'>
               <MainLayout>
                 <AttendancePage />
               </MainLayout>
-            </ProtectedRoute>
+            </RoleRoute>
           }
         />
 
@@ -64,6 +65,16 @@ function AppRoutes() {
                 <StudentsPage />
               </MainLayout>
             </AdminRoute>
+          }
+        />
+        <Route
+          path='/classes'
+          element={
+            <RoleRoute allowedRoles={['admin', 'teacher']}>
+              <MainLayout>
+                <ClassesPage />
+              </MainLayout>
+            </RoleRoute>
           }
         />
         <Route

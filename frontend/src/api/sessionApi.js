@@ -1,14 +1,37 @@
-/*
 import api from './axios'
+
+const normalizeSession = (session) => ({
+  ...session,
+  sessionName: session.sessionName || session.session_name,
+  classId: session.classId || session.class_id,
+  startTime: session.startTime || session.started_at || session.created_at,
+  endTime: session.endTime || session.closed_at,
+})
 
 export const getSessions = async () => {
   const response = await api.get('/sessions')
-  return response.data
+  const data = response.data
+  const sessions = data.data || data.sessions || data || []
+
+  return {
+    ...data,
+    sessions: Array.isArray(sessions) ? sessions.map(normalizeSession) : [],
+  }
 }
 
 export const createSession = async (sessionData) => {
-  const response = await api.post('/sessions', sessionData)
-  return response.data
+  const payload = {
+    sessionName: sessionData.sessionName,
+    classId: sessionData.classId,
+  }
+
+  const response = await api.post('/sessions', payload)
+  const session = response.data.session || response.data
+
+  return {
+    ...response.data,
+    session: normalizeSession(session),
+  }
 }
 
 export const startSession = async (sessionId) => {
@@ -28,107 +51,10 @@ export const deleteSession = async (sessionId) => {
 
 export const getActiveSessions = async () => {
   const response = await api.get('/sessions/active')
-  return response.data
-}
-*/
-
-let sessions = [
-  {
-    id: 'SESSION-001',
-    sessionName: 'Week 1 Attendance',
-    classId: 'AI-01',
-    startTime: '2026-05-14T08:00',
-    endTime: '2026-05-14T10:00',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'SESSION-002',
-    sessionName: 'Week 2 Attendance',
-    classId: 'AI-01',
-    startTime: '2026-05-21T08:00',
-    endTime: '2026-05-21T10:00',
-    status: 'DRAFT',
-  },
-]
-
-export const getSessions = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  const data = response.data
+  const sessions = Array.isArray(data) ? data : data.sessions || []
 
   return {
-    sessions,
-  }
-}
-
-export const createSession = async (sessionData) => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
-
-  const newSession = {
-    id: `SESSION-${Date.now()}`,
-    sessionName: sessionData.sessionName,
-    classId: sessionData.classId,
-    startTime: sessionData.startTime,
-    endTime: sessionData.endTime,
-    status: 'DRAFT',
-  }
-
-  sessions = [newSession, ...sessions]
-
-  return {
-    success: true,
-    session: newSession,
-  }
-}
-
-export const startSession = async (sessionId) => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
-
-  sessions = sessions.map((session) =>
-    session.id === sessionId
-      ? {
-          ...session,
-          status: 'ACTIVE',
-        }
-      : session
-  )
-
-  return {
-    success: true,
-  }
-}
-
-export const closeSession = async (sessionId) => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
-
-  sessions = sessions.map((session) =>
-    session.id === sessionId
-      ? {
-          ...session,
-          status: 'CLOSED',
-        }
-      : session
-  )
-
-  return {
-    success: true,
-  }
-}
-
-export const deleteSession = async (sessionId) => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
-
-  sessions = sessions.filter((session) => session.id !== sessionId)
-
-  return {
-    success: true,
-  }
-}
-
-export const getActiveSessions = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
-
-  return {
-    sessions: sessions.filter(
-      (session) => session.status === 'ACTIVE'
-    ),
+    sessions: sessions.map(normalizeSession),
   }
 }

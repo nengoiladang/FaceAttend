@@ -2,12 +2,12 @@ import api from './axios'
 
 export const getAttendanceHistory = async ({
   classId,
-  date,
+  sessionId,
 } = {}) => {
   const response = await api.get('/attendance/history', {
     params: {
       classId,
-      date,
+      sessionId,
     },
   })
 

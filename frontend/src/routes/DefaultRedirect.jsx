@@ -9,10 +9,14 @@ function DefaultRedirect() {
   const role = getRole()
 
   if (role === 'admin') {
-    return <Navigate to='/dashboard' replace />
+    return <Navigate to='/students' replace />
   }
 
-  return <Navigate to='/attendance' replace />
+  if (role === 'teacher') {
+    return <Navigate to='/classes' replace />
+  }
+
+  return <Navigate to='/dashboard' replace />
 }
 
 export default DefaultRedirect
