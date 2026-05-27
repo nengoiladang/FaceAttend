@@ -1,0 +1,17 @@
+backend:
+  image: 24022271/face-backend:latest
+
+frontendUser:
+  image: 24022271/face-frontend-user:latest
+
+frontendAdmin:
+  image: 24022271/face-frontend-admin:latest
+
+celeryWorker:
+  image: 24022271/face-celery-worker:latest
+
+postgres:
+  image: postgres:15
+
+redis:
+  image: redis:alpine
