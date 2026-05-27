@@ -1,47 +1,39 @@
 apiVersion: apps/v1
 kind: Deployment
-
 metadata:
   name: frontend-user
-
 spec:
   replicas: 1
-
   selector:
     matchLabels:
       app: frontend-user
-
   template:
     metadata:
       labels:
         app: frontend-user
-
     spec:
       containers:
         - name: frontend-user
-
           image: {{ .Values.frontendUser.image }}
-
           imagePullPolicy: Always
-
           ports:
-            - containerPort: 5173
-
+            - containerPort: {{ .Values.frontendUser.port }}
+          env:
+            - name: VITE_API_BASE_URL
+              value: "http://localhost:8000" # Trỏ thẳng tới service backend của K8s
+              
+            - name: VITE_VISIBLE_ROLES
+              value: "student"
 ---
-
 apiVersion: v1
 kind: Service
-
 metadata:
   name: frontend-user
-
 spec:
   selector:
     app: frontend-user
-
   ports:
     - port: 5173
       targetPort: 5173
       nodePort: 30173
-
   type: NodePort

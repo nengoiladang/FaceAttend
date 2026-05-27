@@ -1,35 +1,52 @@
 apiVersion: apps/v1
 kind: Deployment
-
 metadata:
   name: celery-worker
-
 spec:
   replicas: 1
-
   selector:
     matchLabels:
       app: celery-worker
-
   template:
     metadata:
       labels:
         app: celery-worker
-
     spec:
       containers:
         - name: celery-worker
-
           image: {{ .Values.celeryWorker.image }}
-
           imagePullPolicy: Always
-
+          # ĐỒNG BỘ CHÍNH XÁC LỆNH CHẠY TỪ DOCKER-COMPOSE
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir celery redis minio qdrant-client deepface tensorflow tf-keras &&
+              celery -A worker:celery_app worker --loglevel=info --hostname=face-worker@%h
           env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
             - name: REDIS_URL
-              value: redis://redis:6379/0
-
+              value: "redis://redis:6379/0"
             - name: CELERY_BROKER_URL
-              value: redis://redis:6379/0
-
-            - name: POSTGRES_PORT
-              value: "5432"
+              value: "redis://redis:6379/0"
+            - name: CELERY_BACKEND_URL
+              value: "redis://redis:6379/1"
+            - name: MINIO_ENDPOINT
+              value: "minio:9000"
+            - name: MINIO_ACCESS_KEY
+              value: {{ .Values.global.minio.rootUser | quote }}
+            - name: MINIO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: face-secrets
+                  key: minio-root-password
+            - name: MINIO_SECURE
+              value: "false"
+            - name: MINIO_ATTENDANCE_BUCKET
+              value: {{ .Values.global.minio.bucket | quote }}
+            - name: QDRANT_HOST
+              value: "qdrant"
+            - name: QDRANT_PORT
+              value: "6333"
+            - name: QDRANT_COLLECTION
+              value: {{ .Values.global.qdrant.collection | quote }}
