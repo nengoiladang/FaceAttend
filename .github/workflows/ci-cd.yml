@@ -100,7 +100,7 @@ jobs:
             -f ./frontend/Dockerfile.user \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-frontend-user:${{ github.sha }} \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-frontend-user:latest \
-            ./frontend
+            .
 
       - name: Build frontend admin image
         run: |
@@ -108,7 +108,7 @@ jobs:
             -f ./frontend/Dockerfile.admin \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-frontend-admin:${{ github.sha }} \
             -t $REGISTRY/$IMAGE_NAMESPACE_LC/face-attendance-frontend-admin:latest \
-            ./frontend
+            .
 
       - name: Build worker image
         run: |
