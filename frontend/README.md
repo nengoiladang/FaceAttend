@@ -68,18 +68,16 @@ http://localhost:5173
 
 ### Chạy frontend bằng Docker image
 
-Nếu chạy image frontend bằng Docker, API URL và role hiển thị được bake vào lúc build image. Container serve ứng dụng tĩnh qua Nginx ở cổng `80`.
+Nếu chạy image frontend bằng Docker thay vì Vite dev server, hãy truyền API URL lúc khởi động container:
 
 ```bash
-docker build -f frontend/Dockerfile.user --build-arg VITE_API_BASE_URL=http://localhost:8000 --build-arg VITE_VISIBLE_ROLES=student -t <dockerhub-user>/face-attendance-frontend-user:latest .
-docker run --rm -p 5173:80 <dockerhub-user>/face-attendance-frontend-user:latest
+docker run --rm -p 5173:5173 -e VITE_API_BASE_URL=http://localhost:8000 ghcr.io/<owner>/face-attendance-frontend-user:<tag>
 ```
 
 Nếu bạn chạy image admin:
 
 ```bash
-docker build -f frontend/Dockerfile.admin --build-arg VITE_API_BASE_URL=http://localhost:8000 --build-arg VITE_VISIBLE_ROLES=admin,teacher -t <dockerhub-user>/face-attendance-frontend-admin:latest .
-docker run --rm -p 5174:80 <dockerhub-user>/face-attendance-frontend-admin:latest
+docker run --rm -p 5174:5174 -e VITE_API_BASE_URL=http://localhost:8000 ghcr.io/<owner>/face-attendance-frontend-admin:<tag>
 ```
 
 ## 1.4. Build production

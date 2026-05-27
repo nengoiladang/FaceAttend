@@ -15,10 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt /app/requirements.txt
+# Nâng cấp pip và cài đặt toàn bộ thư viện cần thiết cho file worker.py của bạn
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r /app/requirements.txt
+    pip install --no-cache-dir celery redis minio qdrant-client deepface tensorflow tf-keras
 
+# Copy code của thư mục worker vào container lúc build
 COPY worker /app/worker
 
 WORKDIR /app/worker
