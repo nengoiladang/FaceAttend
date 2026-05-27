@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { recognizeFace } from '../api/attendanceApi'
 import { getActiveSessions } from '../api/sessionApi'
+import { getSettings } from '../api/settingsApi'
 
 import AttendanceList from '../components/AttendanceList'
 import CameraView from '../components/CameraView'
@@ -26,6 +27,8 @@ function AttendancePage() {
   const [activeSessions, setActiveSessions] = useState([])
   const [selectedSessionId, setSelectedSessionId] = useState('')
   const [sessionLoading, setSessionLoading] = useState(false)
+  const [autoCaptureInterval, setAutoCaptureInterval] = useState(3000)
+  const [saveAttendanceSnapshots, setSaveAttendanceSnapshots] = useState(true)
 
   const appendAttendanceEntries = (students) => {
     if (!Array.isArray(students) || students.length === 0) return
@@ -119,6 +122,7 @@ function AttendancePage() {
   useEffect(() => {
     startCamera()
     fetchActiveSessions()
+    fetchRecognitionSettings()
 
     return () => {
       stopCamera()
@@ -175,7 +179,7 @@ function AttendancePage() {
     setIsAutoCapturing(true)
     intervalRef.current = setInterval(() => {
       captureFrame()
-    }, 3000)
+    }, autoCaptureInterval)
   }
 
   const stopAutoCapture = () => {
@@ -213,7 +217,11 @@ function AttendancePage() {
       context.restore()
 
       const image = canvas.toDataURL('image/jpeg')
-      setCapturedImage(image)
+      if (saveAttendanceSnapshots) {
+        setCapturedImage(image)
+      } else {
+        setCapturedImage('')
+      }
 
       await sendImageToBackend(image)
     } catch (captureError) {
@@ -265,6 +273,16 @@ function AttendancePage() {
       setError('Cannot load active attendance sessions.')
     } finally {
       setSessionLoading(false)
+    }
+  }
+
+  const fetchRecognitionSettings = async () => {
+    try {
+      const data = await getSettings()
+      setAutoCaptureInterval(data.autoCaptureInterval ?? 3000)
+      setSaveAttendanceSnapshots(data.saveAttendanceSnapshots ?? true)
+    } catch (loadError) {
+      console.error(loadError)
     }
   }
 

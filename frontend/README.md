@@ -43,7 +43,7 @@ npm install
 Tạo file `.env` ở thư mục gốc frontend, ngang hàng với `package.json`.
 
 ```env
-VITE_API_BASE_URL=http://localhost:5000/api
+VITE_API_BASE_URL=http://localhost:8000
 ```
 
 Nếu backend chạy port khác thì sửa lại.
@@ -51,7 +51,7 @@ Nếu backend chạy port khác thì sửa lại.
 Ví dụ:
 
 ```env
-VITE_API_BASE_URL=http://localhost:8000/api
+VITE_API_BASE_URL=http://localhost:8000
 ```
 
 ## 1.3. Chạy frontend
@@ -64,6 +64,20 @@ Frontend mặc định chạy ở:
 
 ```text
 http://localhost:5173
+```
+
+### Chạy frontend bằng Docker image
+
+Nếu chạy image frontend bằng Docker thay vì Vite dev server, hãy truyền API URL lúc khởi động container:
+
+```bash
+docker run --rm -p 5173:5173 -e VITE_API_BASE_URL=http://localhost:8000 ghcr.io/<owner>/face-attendance-frontend-user:<tag>
+```
+
+Nếu bạn chạy image admin:
+
+```bash
+docker run --rm -p 5174:5174 -e VITE_API_BASE_URL=http://localhost:8000 ghcr.io/<owner>/face-attendance-frontend-admin:<tag>
 ```
 
 ## 1.4. Build production
@@ -87,8 +101,10 @@ Frontend chỉ push file mẫu:
 Nội dung:
 
 ```env
-VITE_API_BASE_URL=http://localhost:5000/api
+VITE_API_BASE_URL=http://localhost:8000
 ```
+
+Khi dùng Docker Compose, biến này thường được truyền ở file compose hoặc ở lệnh `docker run`, nên file `.env` chỉ cần dùng cho chạy local ngoài Docker.
 
 Partner khi clone project thì copy:
 
@@ -429,7 +445,7 @@ Tất cả API đều có prefix:
 Ví dụ:
 
 ```text
-http://localhost:5000/api/students
+http://localhost:8000/students
 ```
 
 ---
@@ -1655,7 +1671,7 @@ Endpoint chưa đúng
 Kiểm tra:
 
 ```text
-http://localhost:5000/api/students
+http://localhost:8000/students
 ```
 
 ---

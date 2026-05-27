@@ -12,6 +12,5 @@ EXPOSE 5174
 
 # Set visible roles for this image (teacher + admin)
 ENV VITE_VISIBLE_ROLES=admin,teacher
-ENV VITE_API_BASE_URL=http://localhost:8000
 
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5174"]

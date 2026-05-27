@@ -2,6 +2,7 @@ import json
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, WebSocketException
 
+from services.settings_store import load_settings
 from services.store import close_redis_client, get_ws_user, redis_client_factory, upsert_attendance_record, ws_manager
 from app import db
 
@@ -14,6 +15,8 @@ async def ws_endpoint(websocket: WebSocket, session_id: str, current_user: dict 
     if not session_info:
         await websocket.close(code=1008)
         return
+
+    duplicate_prevention = bool(load_settings().get("duplicatePrevention", True))
 
     await ws_manager.connect(session_id, websocket)
     client = None
@@ -53,6 +56,7 @@ async def ws_endpoint(websocket: WebSocket, session_id: str, current_user: dict 
                         recognized_at=payload.get("timestamp"),
                         student_code=student.get("studentCode") or student.get("student_code"),
                         student_name=student.get("name") or student.get("fullName") or student.get("full_name"),
+                        duplicate_prevention=duplicate_prevention,
                     )
             elif payload_type == "RECOGNITION_BATCH_SUCCESS":
                 for student_item in payload.get("students") or []:
@@ -69,6 +73,7 @@ async def ws_endpoint(websocket: WebSocket, session_id: str, current_user: dict 
                         recognized_at=payload.get("timestamp"),
                         student_code=student_item.get("studentCode") or student_item.get("student_code"),
                         student_name=student_item.get("name") or student_item.get("fullName") or student_item.get("full_name"),
+                        duplicate_prevention=duplicate_prevention,
                     )
 
             await websocket.send_json(payload)

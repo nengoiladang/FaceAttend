@@ -7,6 +7,7 @@ from routers.auth import router as auth_router
 from routers.attendance import router as attendance_router
 from routers.dashboard import router as dashboard_router
 from routers.classes import router as classes_router
+from routers.settings import router as settings_router
 from routers.sessions import router as sessions_router
 from routers.students import router as students_router
 from routers.users import router as users_router
@@ -26,6 +27,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(dashboard_router)
+app.include_router(settings_router)
 app.include_router(users_router)
 app.include_router(students_router)
 app.include_router(classes_router)

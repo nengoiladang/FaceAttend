@@ -10,6 +10,7 @@ Hệ thống điểm danh sinh viên bằng nhận diện khuôn mặt, sử d�
 - [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
 - [Yêu cầu](#yêu-cầu)
 - [Cài đặt & Chạy](#cài-đặt--chạy)
+- [CI/CD](#cicd)
 - [Tài khoản demo](#tài-khoản-demo)
 - [Kiểm tra hệ thống](#kiểm-tra-hệ-thống)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
@@ -49,8 +50,33 @@ Hệ thống bao gồm các dịch vụ chạy trong Docker Compose: Postgres, R
 | MinIO Console | `9001` |
 | Qdrant | `6333` |
 
-> Ghi chú: hai frontend chạy trong container có thể expose cùng cổng nội bộ, nhưng khi ánh xạ ra host thì cần port khác nhau (5173 và 5174). Nếu muốn cả hai dùng cùng một port host, dùng reverse-proxy (Nginx/Traefik) để route.
+> Ghi chú: hai frontend chạy trong container có thể expose cùng cổng nội bộ, nhưng khi ánh xạ ra host thì cần port khác nhau (5173 và 5174). Nếu muốn route cả hai qua cùng một cổng host, dùng reverse-proxy.
 
+## Luồng xử lý chính
+- Đăng ký khuôn mặt (Enrollment):
+```text
+  Camera / Upload
+    -> `POST /students/{student_id}/register-face`
+    -> MinIO (bucket `faces`)
+    -> Celery `process_face_registration` (worker)
+    -> DeepFace (ArcFace) extract embedding
+    -> Qdrant upsert (`face_embeddings`)
+    -> Redis pub/sub event
+    -> Frontend realtime
+```
+
+- Điểm danh (Recognition):
+```text
+  Camera (webcam / IP camera)
+    -> Frontend capture -> `POST /attendance/recognize` (base64)
+    -> MinIO (bucket `attendance-frames`)
+    -> Celery `process_attendance_frame` (worker)
+    -> DeepFace extract embeddings
+    -> Qdrant search (nearest vector)
+    -> Worker publish -> Redis channel `session:{session_id}`
+    -> Backend WebSocket `/ws/{session_id}` subscribes, upsert attendance (DB)
+    -> Frontend Detection Log realtime
+```
 ---
 
 ## Yêu cầu
@@ -89,6 +115,56 @@ docker-compose ps
 ```
 
 Đảm bảo các service đều `Up`. Nếu `celery-worker` đang ở trạng thái `starting`, đợi thêm vài phút.
+
+
+### 4. Xem log:
+
+```bash
+docker compose logs -f
+```
+
+### 5. Xem riêng log frontend-admin/frontend-user/backend:
+
+```bash
+docker compose logs -f frontend-admin
+docker compose logs -f frontend-user
+docker compose logs -f backend
+```
+
+### 6. Dừng hệ thống:
+
+```bash
+docker compose down
+```
+
+### 7. Nếu muốn xóa cả volume dữ liệu:
+
+```bash
+docker compose down -v
+```
+
+---
+
+## CI/CD
+
+### CI
+
+File workflow: [ci.yml](.github/workflows/ci.yml)
+
+CI chạy khi `pull_request` vào `main` và khi `push` vào `main`, `feature/**`, `fix/**`. Nó chỉ thực hiện các bước kiểm tra:
+
+- Build frontend bằng Vite
+- Kiểm tra cấu hình Docker Compose
+- Build toàn bộ service image qua Docker Compose
+
+### CD
+
+File workflow: [cd.yml](.github/workflows/cd.yml)
+
+CD chỉ chạy khi `push` vào `main`. Nó sẽ:
+
+- Build image backend, frontend user, frontend admin và worker
+- Push các image lên GitHub Container Registry với tag là `${{ github.sha }}`
 
 ---
 
@@ -154,27 +230,34 @@ docker-compose exec backend sh
 face-attendance/
 ├── backend/
 │   ├── app/
+│   │   ├── __init__.py
 │   │   ├── main.py          # FastAPI app, router, middleware
 │   │   ├── models.py        # SQLAlchemy models
 │   │   └── db.py            # Kết nối DB, helper CRUD
-│   ├── routers/             # auth, students, sessions, attendance, users, ws...
+│   ├── routers/             # auth, attendance, classes, dashboard, sessions, settings, students, users, ws
 │   ├── services/
-│   │   └── store.py         # Logic nghiệp vụ, seed dữ liệu, token in-memory
+│   │   ├── __init__.py
+│   │   ├── store.py         # Logic nghiệp vụ, seed dữ liệu, token in-memory
+│   │   └── settings_store.py # Đọc/ghi cấu hình hệ thống
+│   ├── data/
+│   │   └── system-settings.json # Cấu hình hệ thống được lưu trên đĩa
 │   └── Dockerfile
 ├── worker/
-│   ├── worker.py            # Celery app, định nghĩa task
-│   └── extract_features.py  # DeepFace: trích xuất embedding
+│   ├── Dockerfile
+│   └── worker.py            # Celery app, định nghĩa task
 ├── frontend/
-│   ├── Dockerfile.user      # Dev image cho giao diện sinh viên
-│   ├── Dockerfile.admin     # Dev image cho giao diện giảng viên/admin
+│   ├── Dockerfile
+│   ├── Dockerfile.admin
+│   ├── Dockerfile.user
+│   ├── package.json         # frontend deps
+│   ├── package-lock.json
+│   ├── README.md
+│   ├── index.html
+│   ├── vite.config.js
+│   ├── public/
 │   └── src/                 # React source
-│       └── api/             # attendanceApi, sessionApi, authApi...
-    └── package.json             # frontend deps ( frontend/package.json)
 ├── docker-compose.yml
 ├── requirements.txt
 └── README.md
 ```
-
-> Ghi chú: project hiện chưa sử dụng Nginx mặc định; nếu muốn deploy production có thể thêm `nginx/` và cấu hình để serve static frontend.
-
 ---

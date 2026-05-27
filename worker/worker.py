@@ -10,6 +10,8 @@ from minio import Minio
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 import uuid
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 redis_async = importlib.import_module("redis.asyncio")
 import logging
@@ -28,6 +30,19 @@ MINIO_ATTENDANCE_BUCKET = os.getenv("MINIO_ATTENDANCE_BUCKET", "attendance-frame
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "face_embeddings")
+BACKEND_API_URL = os.getenv("BACKEND_API_URL", "http://backend:8000")
+
+DEFAULT_RUNTIME_SETTINGS = {
+    "confidenceThreshold": 0.75,
+    "autoCaptureInterval": 3000,
+    "duplicatePrevention": True,
+    "recognitionCooldown": 30,
+    "saveUnknownFaces": True,
+    "saveAttendanceSnapshots": True,
+    "maxFacesPerFrame": 1,
+}
+
+LAST_RECOGNITION_AT: dict[tuple[str, str], datetime] = {}
 
 # Khởi tạo Celery kết nối với Redis Broker
 celery_app = Celery(
@@ -96,6 +111,44 @@ def ensure_qdrant_collection(client: QdrantClient) -> None:
         collection_name=QDRANT_COLLECTION,
         vectors_config=VectorParams(size=512, distance=Distance.COSINE),
     )
+
+
+def _coerce_runtime_settings(payload: dict | None) -> dict:
+    settings = {**DEFAULT_RUNTIME_SETTINGS}
+    if not isinstance(payload, dict):
+        return settings
+
+    for key, default_value in DEFAULT_RUNTIME_SETTINGS.items():
+        if key not in payload:
+            continue
+
+        value = payload.get(key)
+        if isinstance(default_value, bool):
+            settings[key] = bool(value)
+        elif isinstance(default_value, int):
+            try:
+                settings[key] = int(value)
+            except (TypeError, ValueError):
+                settings[key] = default_value
+        elif isinstance(default_value, float):
+            try:
+                settings[key] = float(value)
+            except (TypeError, ValueError):
+                settings[key] = default_value
+        else:
+            settings[key] = value
+
+    return settings
+
+
+def load_runtime_settings() -> dict:
+    request = Request(f"{BACKEND_API_URL.rstrip('/')}/settings", headers={"Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+            return _coerce_runtime_settings(payload)
+    except (URLError, TimeoutError, ValueError, json.JSONDecodeError, OSError):
+        return {**DEFAULT_RUNTIME_SETTINGS}
 
 
 def extract_embedding(image_path: str) -> list[float]:
@@ -275,11 +328,18 @@ def process_face_registration(
 def process_attendance_frame(minio_path: str, class_id: str, session_id: str):
     local_img_path = None
     try:
+        settings = load_runtime_settings()
+        confidence_threshold = float(settings.get("confidenceThreshold", DEFAULT_RUNTIME_SETTINGS["confidenceThreshold"]))
+        recognition_cooldown = max(0, int(settings.get("recognitionCooldown", DEFAULT_RUNTIME_SETTINGS["recognitionCooldown"])))
+        max_faces_per_frame = max(1, int(settings.get("maxFacesPerFrame", DEFAULT_RUNTIME_SETTINGS["maxFacesPerFrame"])))
+        save_unknown_faces = bool(settings.get("saveUnknownFaces", DEFAULT_RUNTIME_SETTINGS["saveUnknownFaces"]))
+
         # 1. Kéo file ảnh từ MinIO xuống local tmp
         local_img_path = download_from_minio(minio_path)
         
         # 2. Xử lý DeepFace (Nhận diện) cho tất cả khuôn mặt trong frame
         embeddings = extract_embeddings(local_img_path)
+        embeddings = embeddings[:max_faces_per_frame]
 
         if not embeddings:
             raise ValueError("No face detected in frame")
@@ -295,6 +355,30 @@ def process_attendance_frame(minio_path: str, class_id: str, session_id: str):
             except Exception as face_error:
                 logger.warning("Face %s in session=%s could not be recognized: %s", index, session_id, face_error)
                 continue
+
+            if confidence < confidence_threshold:
+                logger.info(
+                    "Face %s in session=%s skipped because confidence=%s is below threshold=%s",
+                    index,
+                    session_id,
+                    confidence,
+                    confidence_threshold,
+                )
+                continue
+
+            cooldown_key = (session_id, student_id)
+            now = datetime.now(timezone.utc)
+            last_seen = LAST_RECOGNITION_AT.get(cooldown_key)
+            if last_seen and (now - last_seen).total_seconds() < recognition_cooldown:
+                logger.info(
+                    "Face %s in session=%s skipped because student=%s is inside cooldown window",
+                    index,
+                    session_id,
+                    student_id,
+                )
+                continue
+
+            LAST_RECOGNITION_AT[cooldown_key] = now
 
             recognized_students.append(
                 {
@@ -328,7 +412,9 @@ def process_attendance_frame(minio_path: str, class_id: str, session_id: str):
             asyncio.run(publish_result(session_id, result_payload))
 
         if not recognized_students:
-            raise ValueError("No matching face found")
+            if save_unknown_faces:
+                raise ValueError("No matching face found")
+            return {"status": "skipped", "reason": "No matching face found"}
 
         asyncio.run(
             publish_result(

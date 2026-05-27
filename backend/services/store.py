@@ -322,15 +322,18 @@ def upsert_attendance_record(
     attendance_id: str | None = None,
     student_code: str | None = None,
     student_name: str | None = None,
+    duplicate_prevention: bool = True,
 ) -> dict[str, Any]:
-    existing_record = next(
-        (
-            record
-            for record in ATTENDANCE_RECORDS.values()
-            if record["session_id"] == session_id and record["student_id"] == student_id
-        ),
-        None,
-    )
+    existing_record = None
+    if duplicate_prevention:
+        existing_record = next(
+            (
+                record
+                for record in ATTENDANCE_RECORDS.values()
+                if record["session_id"] == session_id and record["student_id"] == student_id
+            ),
+            None,
+        )
 
     timestamp = recognized_at or iso_now()
     if existing_record is None:
