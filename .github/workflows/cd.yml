@@ -24,12 +24,11 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2
 
-      - name: Log in to GitHub Container Registry
+      - name: Log in to Docker Hub
         uses: docker/login-action@v2
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push backend image
         uses: docker/build-push-action@v4
@@ -38,18 +37,34 @@ jobs:
           file: ./backend/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/face-attendance-backend:latest
-            ghcr.io/${{ github.repository_owner }}/face-attendance-backend:${{ github.sha }}
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-backend:latest
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-backend:${{ github.sha }}
 
       - name: Build and push frontend image
         uses: docker/build-push-action@v4
         with:
           context: .
-          file: ./frontend/Dockerfile
+          file: ./frontend/Dockerfile.user
+          build-args: |
+            VITE_API_BASE_URL=http://localhost:8000
+            VITE_VISIBLE_ROLES=student
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend:latest
-            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend:${{ github.sha }}
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-user:latest
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-user:${{ github.sha }}
+
+      - name: Build and push admin frontend image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: ./frontend/Dockerfile.admin
+          build-args: |
+            VITE_API_BASE_URL=http://localhost:8000
+            VITE_VISIBLE_ROLES=admin,teacher
+          push: true
+          tags: |
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-admin:latest
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-frontend-admin:${{ github.sha }}
 
       - name: Build and push worker image
         uses: docker/build-push-action@v4
@@ -58,5 +73,5 @@ jobs:
           file: ./worker/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/face-attendance-worker:latest
-            ghcr.io/${{ github.repository_owner }}/face-attendance-worker:${{ github.sha }}
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-worker:latest
+            docker.io/${{ secrets.DOCKERHUB_USERNAME }}/face-attendance-worker:${{ github.sha }}

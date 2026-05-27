@@ -164,7 +164,17 @@ File workflow: [cd.yml](.github/workflows/cd.yml)
 CD chỉ chạy khi `push` vào `main`. Nó sẽ:
 
 - Build image backend, frontend user, frontend admin và worker
-- Push các image lên GitHub Container Registry với tag là `${{ github.sha }}`
+- Push các image lên Docker Hub với tag là `${{ github.sha }}`
+
+Chuẩn bị secrets `DOCKERHUB_USERNAME` và `DOCKERHUB_TOKEN` trước khi bật workflow.
+
+Nếu muốn push thủ công từ máy local:
+
+```bash
+docker login
+DOCKERHUB_NAMESPACE=<dockerhub-username> IMAGE_TAG=latest docker compose build
+DOCKERHUB_NAMESPACE=<dockerhub-username> IMAGE_TAG=latest docker compose push
+```
 
 ---
 
@@ -249,8 +259,8 @@ face-attendance/
 │   ├── Dockerfile
 │   ├── Dockerfile.admin
 │   ├── Dockerfile.user
+│   ├── nginx.conf
 │   ├── package.json         # frontend deps
-│   ├── package-lock.json
 │   ├── README.md
 │   ├── index.html
 │   ├── vite.config.js
