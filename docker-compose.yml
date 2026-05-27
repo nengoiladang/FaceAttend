@@ -85,9 +85,7 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       QDRANT_COLLECTION: face_embeddings
-    command: >
-      sh -c "pip install --no-cache-dir celery redis minio qdrant-client deepface tensorflow tf-keras &&
-      celery -A worker:celery_app worker --loglevel=info --hostname=face-worker@%h"
+    command: ["celery", "-A", "worker:celery_app", "worker", "--loglevel=info", "--hostname=face-worker@%h"]
 
   frontend-user:
     build:
