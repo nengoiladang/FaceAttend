@@ -28,10 +28,20 @@ api.interceptors.response.use(
       localStorage.removeItem('token')
       localStorage.removeItem('user')
       localStorage.removeItem('role')
+      if (window.location.pathname !== '/login') window.location.replace('/login')
     }
 
     return Promise.reject(error)
   }
 )
+
+export async function allPages(path, params = {}) {
+  const rows = []
+  for (let page = 1; ; page++) {
+    const { data } = await api.get(path, { params: { ...params, page, limit: 100 } })
+    rows.push(...data.data)
+    if (!data.data.length || rows.length >= data.total) return rows
+  }
+}
 
 export default api

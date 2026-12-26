@@ -1,405 +1,302 @@
-import { useEffect, useRef, useState } from 'react'
-import { recognizeFace } from '../api/attendanceApi'
+import { captureCanvas, openCamera } from '../utils/camera'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowLeft, ArrowRight, CalendarDays, Camera, CameraOff, Check, CircleAlert, CircleCheck,
+  ClipboardList, Focus, LoaderCircle, RefreshCw, ScanFace, ShieldCheck, Sun, Users,
+} from 'lucide-react'
+import { challenge, jobResult, recognizeFace, sessionRecords, sessionSocket } from '../api/attendanceApi'
 import { getActiveSessions } from '../api/sessionApi'
 import { getSettings } from '../api/settingsApi'
+import { asUTC, explain } from '../utils/recognition'
+import ScanArt from '../components/ScanArt'
 
-import AttendanceList from '../components/AttendanceList'
-import CameraView from '../components/CameraView'
-import CaptureButton from '../components/CaptureButton'
-import CapturedImage from '../components/CapturedImage'
-import RecognitionResult from '../components/RecognitionResult'
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-function AttendancePage() {
-  const videoRef = useRef(null)
-  const canvasRef = useRef(null)
-  const intervalRef = useRef(null)
-  const processingRef = useRef(false)
-  const wsRef = useRef(null)
-
-  const [capturedImage, setCapturedImage] = useState('')
-  const [result, setResult] = useState(null)
-  const [attendanceList, setAttendanceList] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [isAutoCapturing, setIsAutoCapturing] = useState(false)
-  const [classId, setClassId] = useState('')
-  const [sessionId, setSessionId] = useState('')
-  const [activeSessions, setActiveSessions] = useState([])
-  const [selectedSessionId, setSelectedSessionId] = useState('')
-  const [sessionLoading, setSessionLoading] = useState(false)
-  const [autoCaptureInterval, setAutoCaptureInterval] = useState(3000)
-  const [saveAttendanceSnapshots, setSaveAttendanceSnapshots] = useState(true)
-
-  const appendAttendanceEntries = (students) => {
-    if (!Array.isArray(students) || students.length === 0) return
-
-    setAttendanceList((prev) => {
-      const next = [...prev]
-
-      students.forEach((studentItem) => {
-        const studentId = studentItem.id || studentItem.studentId
-        if (!studentId) return
-
-        const alreadyAdded = next.some((entry) => entry.student?.id === studentId)
-        if (alreadyAdded) return
-
-        next.unshift({
-          student: {
-            id: studentId,
-            name: studentItem.name || studentItem.fullName || studentItem.full_name,
-          },
-          confidence: studentItem.confidence,
-          timestamp: new Date(),
-          faceIndex: studentItem.faceIndex,
-        })
-      })
-
-      return next
-    })
+function mergeRecords(before, entries) {
+  const map = new Map()
+  for (const item of [...before, ...entries].sort((a, b) => b.time - a.time)) {
+    if (!map.has(item.id)) map.set(item.id, item)
   }
-
-  const connectWebSocket = (sessionIdToConnect) => {
-    if (!sessionIdToConnect) return
-
-    if (wsRef.current) {
-      try {
-        wsRef.current.close()
-      } catch (e) {}
-      wsRef.current = null
-    }
-
-    const token = localStorage.getItem('token')
-    const base = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
-    const wsProtocol = base.startsWith('https') ? 'wss' : 'ws'
-    const host = base.replace(/^https?:\/\//, '')
-    const url = `${wsProtocol}://${host}/ws/${sessionIdToConnect}${token ? `?token=${token}` : ''}`
-
-    try {
-      const ws = new WebSocket(url)
-      wsRef.current = ws
-
-      ws.onmessage = (ev) => {
-        try {
-          const payload = JSON.parse(ev.data)
-
-          if (payload.type === 'RECOGNITION_SUCCESS' || payload.type === 'attendance.recognized') {
-            const student = payload.student || payload.attendance?.student
-            if (!student) return
-
-            setError('')
-            setResult(payload)
-            appendAttendanceEntries([
-              {
-                id: student.id || student.studentId,
-                name: student.name || student.fullName || student.full_name,
-                confidence: payload.confidence ?? payload.attendance?.confidence,
-                faceIndex: payload.faceIndex,
-              },
-            ])
-            return
-          }
-
-          if (payload.type === 'RECOGNITION_BATCH_SUCCESS') {
-            setError('')
-            setResult(payload)
-            appendAttendanceEntries(payload.students || [])
-          }
-        } catch (e) {
-          console.error('Invalid WS message', e)
-        }
-      }
-
-      ws.onclose = () => {
-        if (wsRef.current === ws) {
-          wsRef.current = null
-        }
-      }
-    } catch (e) {
-      console.error('WS connect failed', e)
-    }
-  }
-
-  useEffect(() => {
-    startCamera()
-    fetchActiveSessions()
-    fetchRecognitionSettings()
-
-    return () => {
-      stopCamera()
-      stopAutoCapture()
-      if (wsRef.current) {
-        try {
-          wsRef.current.close()
-        } catch (e) {}
-        wsRef.current = null
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    if (selectedSessionId) {
-      connectWebSocket(selectedSessionId)
-    }
-  }, [selectedSessionId])
-
-  const startCamera = async () => {
-    try {
-      setError('')
-
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true })
-      const video = videoRef.current
-      if (!video) return
-
-      video.srcObject = stream
-      video.onloadedmetadata = () => {
-        video.play()
-      }
-    } catch (cameraError) {
-      console.error('Error accessing camera:', cameraError)
-      setError('Cannot access camera. Please allow camera permission.')
-    }
-  }
-
-  const stopCamera = () => {
-    const video = videoRef.current
-    if (!video || !video.srcObject) return
-
-    const tracks = video.srcObject.getTracks()
-    tracks.forEach((track) => track.stop())
-    video.srcObject = null
-  }
-
-  const startAutoCapture = () => {
-    if (!selectedSessionId) {
-      setError('Please select an active attendance session first.')
-      return
-    }
-    if (intervalRef.current) return
-
-    setIsAutoCapturing(true)
-    intervalRef.current = setInterval(() => {
-      captureFrame()
-    }, autoCaptureInterval)
-  }
-
-  const stopAutoCapture = () => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current)
-      intervalRef.current = null
-    }
-
-    setIsAutoCapturing(false)
-  }
-
-  const captureFrame = async () => {
-    if (!selectedSessionId) {
-      setError('Please select an active attendance session first.')
-      return
-    }
-
-    try {
-      const video = videoRef.current
-      const canvas = canvasRef.current
-      if (!video || !canvas) return
-
-      if (video.videoWidth === 0 || video.videoHeight === 0) {
-        setError('Camera is not ready yet.')
-        return
-      }
-
-      const context = canvas.getContext('2d')
-      canvas.width = video.videoWidth
-      canvas.height = video.videoHeight
-
-      context.save()
-      context.scale(-1, 1)
-      context.drawImage(video, -canvas.width, 0, canvas.width, canvas.height)
-      context.restore()
-
-      const image = canvas.toDataURL('image/jpeg')
-      if (saveAttendanceSnapshots) {
-        setCapturedImage(image)
-      } else {
-        setCapturedImage('')
-      }
-
-      await sendImageToBackend(image)
-    } catch (captureError) {
-      console.error(captureError)
-      setError('Failed to capture image.')
-    }
-  }
-
-  const sendImageToBackend = async (image) => {
-    if (processingRef.current) return
-
-    try {
-      processingRef.current = true
-      setLoading(true)
-      setError('')
-
-      await recognizeFace({
-        image,
-        classId,
-        sessionId,
-      })
-    } catch (apiError) {
-      console.error(apiError)
-      setError('Cannot connect to backend API.')
-    } finally {
-      processingRef.current = false
-      setLoading(false)
-    }
-  }
-
-  const fetchActiveSessions = async () => {
-    try {
-      setSessionLoading(true)
-      setError('')
-
-      const data = await getActiveSessions()
-      const sessions = data.sessions || data || []
-
-      setActiveSessions(sessions)
-
-      if (sessions.length > 0 && !selectedSessionId) {
-        const firstSession = sessions[0]
-        setSelectedSessionId(firstSession.id)
-        setClassId(firstSession.classId)
-        setSessionId(firstSession.id)
-      }
-    } catch (loadError) {
-      console.error(loadError)
-      setError('Cannot load active attendance sessions.')
-    } finally {
-      setSessionLoading(false)
-    }
-  }
-
-  const fetchRecognitionSettings = async () => {
-    try {
-      const data = await getSettings()
-      setAutoCaptureInterval(data.autoCaptureInterval ?? 3000)
-      setSaveAttendanceSnapshots(data.saveAttendanceSnapshots ?? true)
-    } catch (loadError) {
-      console.error(loadError)
-    }
-  }
-
-  const handleSessionChange = (event) => {
-    const newSessionId = event.target.value
-    setSelectedSessionId(newSessionId)
-
-    const selectedSession = activeSessions.find((session) => session.id === newSessionId)
-    if (selectedSession) {
-      setClassId(selectedSession.classId)
-      setSessionId(selectedSession.id)
-    }
-  }
-
-  return (
-    <div className='space-y-6'>
-      <div>
-        <h1 className='text-4xl font-bold mb-2'>
-          Face Attendance System
-        </h1>
-
-        <p className='text-gray-500'>
-          Real-time face recognition attendance.
-        </p>
-      </div>
-
-      {error && (
-        <div className='bg-red-100 text-red-700 p-4 rounded-lg max-w-2xl'>
-          {error}
-        </div>
-      )}
-
-      <div className='bg-white p-5 rounded-xl shadow-md max-w-2xl'>
-        <div className='flex items-center justify-between mb-4'>
-          <h2 className='text-xl font-semibold'>
-            Active Attendance Session
-          </h2>
-
-          <button
-            onClick={fetchActiveSessions}
-            disabled={sessionLoading}
-            className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
-          >
-            {sessionLoading ? 'Loading...' : 'Reload Sessions'}
-          </button>
-        </div>
-
-        {activeSessions.length === 0 ? (
-          <div className='bg-yellow-100 text-yellow-800 p-4 rounded-lg'>
-            No active session found. Please ask admin or teacher to start a session first.
-          </div>
-        ) : (
-          <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-            <div>
-              <label className='block font-semibold mb-2'>
-                Select Session
-              </label>
-
-              <select
-                value={selectedSessionId}
-                onChange={handleSessionChange}
-                className='w-full border rounded-lg px-3 py-2'
-              >
-                {activeSessions.map((session) => (
-                  <option key={session.id} value={session.id}>
-                    {session.sessionName} - {session.classId}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className='block font-semibold mb-2'>
-                Current Class
-              </label>
-
-              <input
-                value={classId}
-                readOnly
-                className='w-full border rounded-lg px-3 py-2 bg-gray-100'
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      <CameraView videoRef={videoRef} />
-
-      <CaptureButton onCapture={captureFrame} loading={loading} />
-
-      <div className='flex gap-3'>
-        <button
-          onClick={startAutoCapture}
-          disabled={isAutoCapturing}
-          className='bg-green-500 text-white px-5 py-2 rounded-lg hover:bg-green-600 disabled:bg-gray-400'
-        >
-          Start Auto Attendance
-        </button>
-
-        <button
-          onClick={stopAutoCapture}
-          disabled={!isAutoCapturing}
-          className='bg-red-500 text-white px-5 py-2 rounded-lg hover:bg-red-600 disabled:bg-gray-400'
-        >
-          Stop
-        </button>
-      </div>
-
-      <canvas ref={canvasRef} className='hidden' />
-
-      <CapturedImage capturedImage={capturedImage} />
-
-      <RecognitionResult result={result} />
-
-      <AttendanceList attendanceList={attendanceList} />
-    </div>
-  )
+  return Array.from(map.values())
 }
 
-export default AttendancePage
+function Roster({ records, connected, sessionId, failed }) {
+  return <section className="card roster">
+    <header><Users size={20}/><h2>Đã điểm danh</h2><b className="count">{records.length}</b></header>
+    {failed && <p className="danger">Không tải được danh sách đầu phiên.</p>}
+    {records.length === 0 ? <div className="empty">
+      <span><ClipboardList size={31} strokeWidth={1.6}/></span>
+      <strong>Chưa có sinh viên</strong>
+      <p>Kết quả sẽ xuất hiện ở đây sau khi xác minh thành công.</p>
+    </div> : <ul>{records.map(row => <li key={row.id}>
+      <span className="initial">{row.name?.[0]}</span>
+      <div><strong>{row.name}</strong><p>{row.code} · {row.time.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p></div>
+      <Check size={18} color="var(--accent)"/>
+    </li>)}</ul>}
+    <footer><span className={connected ? 'dot live' : 'dot'} />{connected ? 'Cập nhật trực tiếp' : sessionId ? 'Đang kết nối lại…' : 'Chưa chọn phiên'}
+      <Link to="/history">Lịch sử <ArrowRight size={14}/></Link></footer>
+  </section>
+}
+
+function Station({ session }) {
+  const camera = useRef(null)
+  const generation = useRef(null)
+  const pending = useRef(null)
+  const [cameraOn, setCameraOn] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [lowLight, setLowLight] = useState(false)
+  const [step, setStep] = useState('')
+  const [direction, setDirection] = useState('')
+  const [auto, setAuto] = useState(false)
+  const [intervalMs, setIntervalMs] = useState(3000)
+  const [feedback, setFeedback] = useState(null)
+  const [records, setRecords] = useState([])
+  const [connected, setConnected] = useState(false)
+  const [historyFailed, setHistoryFailed] = useState(false)
+  const sessionId = session?.id
+  const classId = session?.classId
+
+  useEffect(() => {
+    let disposed = false
+    let socket, retry
+    if (!sessionId) return
+    getSettings().then(data => setIntervalMs(data.autoCaptureInterval)).catch(() => {})
+    function connect() {
+      socket = sessionSocket(sessionId)
+      socket.onopen = () => {
+        if (disposed) return
+        setConnected(true)
+        loadHistory()
+      }
+      socket.onclose = () => {
+        if (disposed) return
+        setConnected(false)
+        retry = setTimeout(connect, 3500)
+      }
+      socket.onmessage = event => {
+        if (disposed) return
+        const result = JSON.parse(event.data)
+        if (result.sessionId !== sessionId) return
+        if (pending.current?.id === result.jobId) pending.current.resolve(result)
+        if (result.type === 'RECOGNITION_SUCCESS') {
+          setRecords(prev => mergeRecords(prev, [{ ...result.student, code: result.student.studentCode, time: asUTC(result.timestamp) }]))
+        }
+      }
+    }
+    async function loadHistory() {
+      try {
+        const rows = await sessionRecords(sessionId)
+        if (!disposed) {
+          setHistoryFailed(false)
+          setRecords(prev => mergeRecords(prev, rows.filter(r => r.status.toLowerCase() === 'present').map(r => ({
+            id: r.student_id, name: r.student_name, code: r.student_code, time: asUTC(r.recognized_at || r.created_at),
+          }))))
+        }
+      } catch { if (!disposed) setHistoryFailed(true) }
+    }
+    connect()
+    const fallback = setTimeout(() => {
+      if (socket.readyState !== WebSocket.OPEN) loadHistory()
+    }, 1000)
+    return () => {
+      disposed = true
+      clearTimeout(retry)
+      clearTimeout(fallback)
+      socket.close()
+      generation.current = null
+      pending.current?.resolve(null)
+    }
+  }, [sessionId])
+
+  useEffect(() => {
+    if (!cameraOn) return
+    const video = camera.current
+    let disposed = false
+    let stream, meter
+    async function start() {
+      try {
+        stream = await openCamera()
+        if (disposed) return stream.getTracks().forEach(track => track.stop())
+        video.srcObject = stream
+        await video.play()
+        if (disposed) return
+        stream.getVideoTracks()[0].onended = () => {
+          if (!disposed) {
+            generation.current = null
+            setReady(false)
+            setCameraOn(false)
+            setAuto(false)
+            setStep('')
+            setFeedback({ error: explain('CAMERA') })
+          }
+        }
+        setReady(true)
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 16
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        meter = setInterval(() => {
+          const w = video.videoWidth, h = video.videoHeight
+          if (!w || !h) return
+          ctx.drawImage(video, w / 3, h / 4, w / 3, h / 2, 0, 0, 16, 16)
+          const pixels = ctx.getImageData(0, 0, 16, 16).data
+          let sum = 0
+          for (let i = 0; i < pixels.length; i += 4) sum += (pixels[i] + 2 * pixels[i+1] + pixels[i+2]) / 4
+          setLowLight(sum / 256 < 62)
+        }, 600)
+      } catch {
+        if (disposed) return
+        setCameraOn(false)
+        setFeedback({ error: explain('CAMERA') })
+      }
+    }
+    start()
+    return () => {
+      disposed = true
+      clearInterval(meter)
+      stream?.getTracks().forEach(track => track.stop())
+      video.srcObject = null
+    }
+  }, [cameraOn])
+
+  async function receive(id, run) {
+    const delivered = new Promise(resolve => { pending.current = { id, resolve } })
+    try {
+      for (let i = 0; i < 60 && run === generation.current; i++) {
+        const message = await Promise.race([delivered, wait(2500)])
+        if (message || run !== generation.current) return message
+        // WebSocket might have disconnected or delivered the result before HTTP 202.
+        const data = await jobResult(id)
+        if (data.type) return data
+      }
+      throw new Error('TIMEOUT')
+    } finally {
+      if (pending.current?.id === id) pending.current = null
+    }
+  }
+
+  async function scan() {
+    const run = Symbol()
+    generation.current = run
+    const context = { classId, sessionId }
+    setFeedback(null)
+    setStep('start')
+    try {
+      const request = await challenge(context)
+      if (run !== generation.current) return
+      setDirection(request.direction)
+      const images = []
+      for (const phase of ['forward', 'turn', 'return']) {
+        setStep(phase)
+        await wait(phase === 'turn' ? 2000 : 1500)
+        if (run !== generation.current) return
+        images.push(captureCanvas(camera.current).toDataURL('image/jpeg', 0.91))
+      }
+      setStep('processing')
+      const { job_id } = await recognizeFace({ ...context, images, challengeId: request.challengeId })
+      if (run !== generation.current) return
+      const data = await receive(job_id, run)
+      if (!data || run !== generation.current) return
+      if (data.type !== 'RECOGNITION_SUCCESS') throw new Error(data.error)
+      setFeedback({ success: (data.alreadyCheckedIn ? 'Đã có mặt trước đó · ' : 'Đã điểm danh · ') + data.student.name })
+      setRecords(prev => mergeRecords(prev, [{ ...data.student, code: data.student.studentCode, time: asUTC(data.timestamp) }]))
+    } catch (e) {
+      if (run !== generation.current) return
+      const code = e.response?.data?.detail || e.message
+      setFeedback({ error: explain(code) })
+      if (['SESSION_CLOSED', 'SESSION_NOT_FOUND', 'NO_ENROLLMENT', 'CAMERA', 'PROCESSING_ERROR', 'TIMEOUT', 'QUEUE_ERROR'].includes(code) || e.isAxiosError) setAuto(false)
+    } finally {
+      if (run === generation.current) setStep('')
+    }
+  }
+
+  const autoScan = useEffectEvent(scan)
+  useEffect(() => {
+    if (!auto || !ready || step || !sessionId) return
+    const timer = setTimeout(() => autoScan(), intervalMs)
+    return () => clearTimeout(timer)
+  }, [auto, ready, step, sessionId, classId, intervalMs])
+
+  function toggleCamera() {
+    generation.current = null
+    pending.current?.resolve(null)
+    setCameraOn(!cameraOn)
+    setAuto(false)
+    setReady(false)
+    setLowLight(false)
+    setStep('')
+    setFeedback(null)
+  }
+
+  const prompts = {
+    start: 'Đang chuẩn bị…', forward: 'Nhìn thẳng vào camera', turn: direction === 'left' ? 'Quay nhẹ sang trái' : 'Quay nhẹ sang phải',
+    return: 'Nhìn thẳng trở lại', processing: 'Đang xác minh…',
+  }
+  return <div className="station">
+    <section className="card scanner">
+      <div className="viewfinder grid-bg">
+        <video ref={camera} autoPlay muted playsInline hidden={!ready} />
+        {!ready && <ScanArt />}
+        <span className="video-badge"><span className={ready ? 'dot live' : 'dot'}/>{ready ? 'Trực tiếp' : cameraOn ? 'Đang mở…' : 'Camera đang tắt'}</span>
+        {ready && <div className="oval" />}
+        {ready && lowLight && <span className="light"><Sun size={15}/> Cần thêm sáng</span>}
+        <div className="prompt" aria-live="polite" key={step}>
+          {step === 'turn' && (direction === 'left' ? <ArrowLeft/> : <ArrowRight/>)}
+          {step === 'processing' && <LoaderCircle className="spin"/>}
+          {prompts[step] || (ready ? 'Đặt khuôn mặt vào khung' : 'Bật camera để bắt đầu')}
+        </div>
+        {['forward','turn','return'].includes(step) && <div key={step} className="progress" style={{animationDuration:step === 'turn' ? '2s' : '1.5s'}}/>}
+      </div>
+      <div className="controls">
+        <button className={'btn ' + (cameraOn ? 'secondary' : 'primary')} onClick={toggleCamera} disabled={step === 'processing'}>
+          {cameraOn ? <CameraOff size={18}/> : <Camera size={18}/>}{cameraOn ? 'Tắt camera' : 'Bật camera'}
+        </button>
+        <button className={'btn ' + (cameraOn ? 'primary' : 'secondary')} disabled={!ready || !session || !!step || auto} onClick={scan}>
+          <ScanFace size={18}/>{step ? 'Đang quét' : 'Điểm danh'}
+        </button>
+        <label className="auto"><input type="checkbox" checked={auto} disabled={!ready || !session}
+          onChange={e => { setAuto(e.target.checked); if (e.target.checked && !step) scan() }} />Tự động</label>
+      </div>
+      <div className={'notice ' + (feedback?.error ? 'warning' : feedback?.success ? 'positive' : '')} role="status">
+        {feedback?.error ? <CircleAlert/> : feedback?.success ? <CircleCheck/> : <ShieldCheck/>}
+        {feedback?.error || feedback?.success || 'Mỗi lượt một người. Nhìn thẳng, quay đầu theo hướng dẫn rồi nhìn lại camera.'}
+      </div>
+    </section>
+    <Roster records={records} sessionId={sessionId} connected={connected} failed={historyFailed}/>
+  </div>
+}
+
+export default function AttendancePage() {
+  const [sessions, setSessions] = useState([])
+  const [id, setId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  async function reload() {
+    setLoading(true)
+    try {
+      const data = await getActiveSessions()
+      setSessions(data.sessions)
+      setId(prev => data.sessions.some(s => s.id === prev) ? prev : data.sessions[0]?.id || '')
+      setError(false)
+    } catch { setError(true) } finally { setLoading(false) }
+  }
+  useEffect(() => { const timer = setTimeout(reload, 0); return () => clearTimeout(timer) }, [])
+  const session = sessions.find(s => s.id === id)
+  return <>
+    <header className="page-heading"><div>
+      <h1>Điểm danh</h1>
+      <p>Xác minh khuôn mặt sinh viên trong phiên đang mở.</p>
+    </div><div className="date"><CalendarDays size={17}/>{new Date().toLocaleDateString('vi-VN', {weekday:'long', day:'2-digit', month:'2-digit', year:'numeric'})}</div></header>
+    <div className="session-bar card">
+      <Focus className="accent" size={21}/>
+      <label htmlFor="session">Phiên điểm danh</label>
+      {session ? <select id="session" value={id} onChange={e => setId(e.target.value)} disabled={loading}>
+        {sessions.map(s => <option key={s.id} value={s.id}>{s.classId} · {s.sessionName}{sessions.length > 1 ? " (" + s.id + ")" : ""}</option>)}
+      </select> : <div className="muted">{loading ? 'Đang tải…' : error ? 'Không tải được phiên.' : <Link to="/sessions">Chưa có phiên. Mở phiên mới →</Link>}</div>}
+      {session && <span className="active-chip"><span className="dot live"/>Đang mở</span>}
+      <button className="icon-btn" onClick={reload} disabled={loading} title="Tải lại phiên" aria-label="Tải lại phiên"><RefreshCw className={loading ? 'spin' : ''} size={17}/></button>
+    </div>
+    {error && session && <p role="alert" className="danger">Không cập nhật được phiên. Hãy thử lại.</p>}
+    <Station key={id} session={session}/>
+  </>
+}

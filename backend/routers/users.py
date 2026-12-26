@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 
 from app import db
-from services.store import ensure_default_demo_users, get_optional_current_user, make_id
+from services.store import get_staff_user, make_id
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -22,15 +22,14 @@ def _normalize_user(user: dict) -> dict:
 
 
 @router.get("")
-async def get_users(current_user: dict = Depends(get_optional_current_user)):
+async def get_users(current_user: dict = Depends(get_staff_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
-    ensure_default_demo_users()
     return {"users": [_normalize_user(user) for user in db.list_users()]}
 
 
 @router.post("")
-async def create_user(payload: dict, current_user: dict = Depends(get_optional_current_user)):
+async def create_user(payload: dict, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -57,18 +56,11 @@ async def create_user(payload: dict, current_user: dict = Depends(get_optional_c
     }
     created = db.create_user(user)
 
-    try:
-        from services.store import USERS as _USERS
-
-        _USERS[created["id"]] = created
-    except Exception:
-        pass
-
     return {"success": True, "user": _normalize_user(created)}
 
 
 @router.patch("/{user_id}/role")
-async def update_user_role(user_id: str, payload: dict, current_user: dict = Depends(get_optional_current_user)):
+async def update_user_role(user_id: str, payload: dict, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
     role = payload.get("role")
@@ -82,7 +74,7 @@ async def update_user_role(user_id: str, payload: dict, current_user: dict = Dep
 
 
 @router.patch("/{user_id}/status")
-async def update_user_status(user_id: str, payload: dict, current_user: dict = Depends(get_optional_current_user)):
+async def update_user_status(user_id: str, payload: dict, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
     status = payload.get("status")
@@ -96,7 +88,7 @@ async def update_user_status(user_id: str, payload: dict, current_user: dict = D
 
 
 @router.delete("/{user_id}")
-async def delete_user(user_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def delete_user(user_id: str, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
 

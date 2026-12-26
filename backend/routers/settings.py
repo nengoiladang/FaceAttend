@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from services.settings_store import DEFAULT_SETTINGS, load_settings, save_settings
-from services.store import get_optional_current_user
+from services.store import get_current_user
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -29,12 +29,12 @@ def _validate_settings(payload: dict) -> dict:
 
 
 @router.get("")
-async def get_settings(current_user: dict = Depends(get_optional_current_user)):
+async def get_settings(current_user: dict = Depends(get_current_user)):
     return load_settings()
 
 
 @router.put("")
-async def update_settings(payload: dict, current_user: dict = Depends(get_optional_current_user)):
+async def update_settings(payload: dict, current_user: dict = Depends(get_current_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
 

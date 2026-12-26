@@ -1,0 +1,12 @@
+minio
+qdrant-client>=1.12,<2
+psycopg2-binary
+fastapi
+uvicorn
+websockets
+pydantic>=2
+celery
+redis>=5.0.0
+python-multipart
+sqlalchemy>=2
+Pillow

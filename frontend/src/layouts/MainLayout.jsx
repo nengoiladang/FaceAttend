@@ -1,15 +1,8 @@
 import Sidebar from '../components/Sidebar'
 
-function MainLayout({ children }) {
-  return (
-    <div className='flex min-h-screen bg-gray-100'>
-      <Sidebar />
-
-      <main className='flex-1 p-6'>
-        {children}
-      </main>
-    </div>
-  )
+export default function MainLayout({ children }) {
+  return <div className="workspace">
+    <Sidebar />
+    <main><div className="content">{children}</div></main>
+  </div>
 }
-
-export default MainLayout

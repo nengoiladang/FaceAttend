@@ -1,408 +1,140 @@
 import { useEffect, useState } from 'react'
-import {
-  getStudents,
-  createStudent,
-  deleteStudent,
-  registerStudentFace,
-} from '../api/studentApi'
+import FaceCapture from '../components/FaceCapture'
+import { Camera, ImagePlus, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { getStudents, createStudent, deleteStudent, registerStudentFace } from '../api/studentApi'
 import { getClasses } from '../api/classApi'
+import { jobResult } from '../api/attendanceApi'
+import { explain } from '../utils/recognition'
+import useInitialLoad from '../utils/useInitialLoad'
 
-function StudentsPage() {
+export default function StudentsPage() {
   const [students, setStudents] = useState([])
   const [classes, setClasses] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [classLoading, setClassLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [search, setSearch] = useState('')
+  const [capturing, setCapturing] = useState(null)
+  const [jobs, setJobs] = useState({})
 
-  const [form, setForm] = useState({
-    studentId: '',
-    fullName: '',
-    classId: '',
-    email: '',
-    password: '',
-    faceImage: '',
-    faceFile: null,
-  })
-
-  const fetchStudents = async () => {
+  async function refresh() {
+    setBusy(true)
+    setError('')
     try {
-      setLoading(true)
-      setError('')
-
-      const data = await getStudents()
-
-      setStudents(data.students || data || [])
-    } catch (error) {
-      console.error(error)
-      setError('Cannot load students from backend.')
-    } finally {
-      setLoading(false)
-    }
+      const [people, courses] = await Promise.all([getStudents(), getClasses()])
+      setStudents(people)
+      setClasses(courses)
+    } catch { setError('Không tải được danh sách sinh viên và lớp học.') }
+    finally { setBusy(false) }
   }
-
-  const fetchClasses = async () => {
-    try {
-      setClassLoading(true)
-
-      const data = await getClasses()
-      setClasses(data || [])
-
-      setForm((prev) => {
-        if (prev.classId || data.length === 0) return prev
-
-        return {
-          ...prev,
-          classId: data[0].id,
-        }
-      })
-    } catch (error) {
-      console.error(error)
-      setError('Cannot load classes.')
-    } finally {
-      setClassLoading(false)
-    }
-  }
-
-  const handleChange = (event) => {
-    const { name, value } = event.target
-
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }))
-  }
-
-  const handleImageChange = (event) => {
-    const file = event.target.files[0]
-
-    if (!file) return
-
-    const reader = new FileReader()
-
-    reader.onloadend = () => {
-      setForm((prev) => ({
-        ...prev,
-        faceImage: reader.result,
-        faceFile: file,
-      }))
-    }
-
-    reader.readAsDataURL(file)
-  }
-
-  const handleSubmit = async (event) => {
-    event.preventDefault()
-
-    if (!form.studentId || !form.fullName || !form.classId) {
-      setError('Please fill student ID, full name and class ID.')
-      return
-    }
-
-    if (!form.password) {
-      setError('Please fill password for the student.')
-      return
-    }
-
-    try {
-      setLoading(true)
-      setError('')
-
-      const createdStudent = await createStudent(form)
-
-      const createdStudentId = createdStudent?.id || createdStudent?.studentId
-
-      if (createdStudentId && form.faceFile) {
-        await registerStudentFace(createdStudentId, form.faceFile)
-      }
-
-      setForm({
-        studentId: '',
-        fullName: '',
-        classId: '',
-        email: '',
-        password: '',
-        faceImage: '',
-        faceFile: null,
-      })
-
-      await fetchStudents()
-    } catch (error) {
-      console.error(error)
-      const backendMessage = error.response?.data?.detail
-      setError(
-        backendMessage
-          ? `Cannot create student: ${backendMessage}`
-          : 'Cannot create student.'
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleDelete = async (studentId) => {
-    const confirmed = window.confirm(
-      'Are you sure you want to delete this student?'
-    )
-
-    if (!confirmed) return
-
-    try {
-      setLoading(true)
-      setError('')
-
-      await deleteStudent(studentId)
-
-      setStudents((prev) =>
-        prev.filter((student) => (student.id || student.studentId) !== studentId)
-      )
-    } catch (error) {
-      console.error(error)
-      const backendMessage = error.response?.data?.detail
-      setError(
-        backendMessage
-          ? `Cannot delete student: ${backendMessage}`
-          : 'Cannot delete student.'
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
+  useInitialLoad(refresh)
 
   useEffect(() => {
-    fetchStudents()
-    fetchClasses()
-  }, [])
+    if (!Object.keys(jobs).length) return
+    let stopped = false
+    const timer = setTimeout(async () => {
+      const next = { ...jobs }
+      for (const [id, { job, started }] of Object.entries(jobs)) {
+        try {
+          const data = await jobResult(job)
+          if (stopped) return
+          if (data.status === 'pending' && Date.now() - started < 150000) continue
+          const ok = data.type === 'FACE_REGISTRATION_SUCCESS'
+          setStudents(prev => prev.map(s => s.id === id ? { ...s, face_status: ok ? 'completed' : 'failed' } : s))
+          if (!ok) setError(explain(data.error || 'TIMEOUT'))
+          delete next[id]
+        } catch {
+          if (stopped) return
+          setError('Không đọc được trạng thái đăng ký. Hãy tải lại danh sách.')
+          delete next[id]
+        }
+      }
+      if (!stopped) setJobs(next)
+    }, 1800)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [jobs])
 
-  return (
-    <div className='space-y-6'>
-      <div>
-        <h1 className='text-4xl font-bold mb-2'>
-          Student Management
-        </h1>
+  async function upload(id, file) {
+    if (!file?.size) return
+    setError('')
+    try {
+      const data = await registerStudentFace(id, file)
+      setJobs(prev => ({ ...prev, [id]: { job: data.job_id, started: Date.now() } }))
+    } catch (e) { setError(explain(e.response?.data?.detail)) }
+  }
 
-        <p className='text-gray-500'>
-          Add students and register face images for recognition.
-        </p>
+  async function add(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      const person = await createStudent(Object.fromEntries(form))
+      setStudents(prev => [person, ...prev])
+      setShowForm(false)
+      await upload(person.id, form.get('face'))
+    } catch (e) {
+      setError(e.response?.status === 409 ? 'Mã sinh viên hoặc email đã tồn tại.' : 'Không tạo được sinh viên.')
+    } finally { setBusy(false) }
+  }
+
+  async function remove(student) {
+    if (!window.confirm('Xóa sinh viên ' + student.fullName + ' và mẫu khuôn mặt?')) return
+    try {
+      const result = await deleteStudent(student.id)
+      setStudents(prev => prev.filter(s => s.id !== student.id))
+      if (!result.qdrant_deleted && student.face_status === 'completed') setError('Đã xóa hồ sơ. Không xác nhận được việc xóa vector.')
+    } catch { setError('Không xóa được sinh viên.') }
+  }
+
+  const visible = students.filter(s => (s.fullName + ' ' + s.studentCode).toLowerCase().includes(search.toLowerCase()))
+  return <div className="space-y-6">
+    <header className="page-heading flex-wrap"><div><h1>Sinh viên</h1>
+      <p>Quản lý hồ sơ và ảnh dùng để đối chiếu khi điểm danh.</p></div>
+      <button className="btn primary" onClick={() => setShowForm(!showForm)}>{showForm ? <><X size={16}/>Đóng</> : <><Plus size={17}/>Thêm sinh viên</>}</button>
+    </header>
+    {error && <p role="alert" className="notice warning">{error}</p>}
+    {showForm && <form className="shadow-md space-y-5" onSubmit={add}>
+      <h2>Hồ sơ mới</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {[['studentCode','Mã sinh viên'],['fullName','Họ và tên'],['email','Email','email'],['password','Mật khẩu','password']].map(([name,label,type]) =>
+          <label key={name}>{label}<input className="w-full px-3 mt-1.5 font-normal" name={name} type={type || 'text'} required={name !== 'email'}/></label>)}
+        <label>Lớp học<select name="classId" className="w-full px-3 mt-1.5" required>
+          {classes.map(c => <option key={c.id} value={c.id}>{c.id} · {c.name}</option>)}
+        </select></label>
+        <label>Ảnh chân dung<input name="face" className="w-full px-3 pt-2 mt-1.5" type="file" accept="image/jpeg,image/png"/></label>
       </div>
-
-      {error && (
-        <div className='bg-red-100 text-red-700 p-4 rounded-lg max-w-3xl'>
-          {error}
-        </div>
-      )}
-
-      <form
-        onSubmit={handleSubmit}
-        className='bg-white rounded-xl shadow-md p-6 max-w-3xl space-y-4'
-      >
-        <h2 className='text-2xl font-semibold'>
-          Add New Student
-        </h2>
-
-        <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-          <div>
-            <label className='block font-semibold mb-2'>
-              Student ID
-            </label>
-
-            <input
-              name='studentId'
-              value={form.studentId}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: 22020301'
-            />
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Full Name
-            </label>
-
-            <input
-              name='fullName'
-              value={form.fullName}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: Nguyen Van A'
-            />
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Class ID
-            </label>
-
-            <select
-              name='classId'
-              value={form.classId}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-              disabled={classLoading}
-            >
-              <option value=''>Select a class</option>
-              {classes.map((classItem) => (
-                <option key={classItem.id} value={classItem.id}>
-                  {classItem.id} - {classItem.name || classItem.className || 'Unnamed class'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Email
-            </label>
-
-            <input
-              name='email'
-              value={form.email}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: student@gmail.com'
-            />
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Password
-            </label>
-
-            <input
-              name='password'
-              type='password'
-              value={form.password}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: password123'
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className='block font-semibold mb-2'>
-            Face Image
-          </label>
-
-          <input
-            type='file'
-            accept='image/*'
-            onChange={handleImageChange}
-            className='w-full border rounded-lg px-3 py-2'
-          />
-        </div>
-
-        {form.faceImage && (
-          <div>
-            <p className='font-semibold mb-2'>
-              Preview
-            </p>
-
-            <img
-              src={form.faceImage}
-              alt='Face preview'
-              className='w-40 h-40 object-cover rounded-xl border'
-            />
-          </div>
-        )}
-
-        <button
-          type='submit'
-          disabled={loading}
-          className='bg-blue-500 text-white px-5 py-2 rounded-lg hover:bg-blue-600 disabled:bg-gray-400'
-        >
-          {loading ? 'Saving...' : 'Add Student'}
-        </button>
-      </form>
-
-      <div className='bg-white rounded-xl shadow-md p-6'>
-        <div className='flex items-center justify-between mb-4'>
-          <h2 className='text-2xl font-semibold'>
-            Student List
-          </h2>
-
-          <button
-            onClick={fetchStudents}
-            disabled={loading}
-            className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
-          >
-            Refresh
-          </button>
-        </div>
-
-        {loading && (
-          <p className='text-gray-500'>
-            Loading...
-          </p>
-        )}
-
-        {!loading && students.length === 0 && (
-          <p className='text-gray-500'>
-            No students found.
-          </p>
-        )}
-
-        {students.length > 0 && (
-          <div className='overflow-x-auto'>
-            <table className='w-full border-collapse'>
-              <thead>
-                <tr className='bg-gray-100'>
-                  <th className='text-left p-3 border-b'>
-                    Student ID
-                  </th>
-                  <th className='text-left p-3 border-b'>
-                    Full Name
-                  </th>
-                  <th className='text-left p-3 border-b'>
-                    Class ID
-                  </th>
-                  <th className='text-left p-3 border-b'>
-                    Email
-                  </th>
-                  <th className='text-left p-3 border-b'>
-                    Action
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {students.map((student) => (
-                  <tr key={student.id || student.studentId}>
-                    <td className='p-3 border-b'>
-                      {student.studentCode || student.student_code || student.studentId}
-                    </td>
-
-                    <td className='p-3 border-b'>
-                      {student.fullName}
-                    </td>
-
-                    <td className='p-3 border-b'>
-                      {student.classId}
-                    </td>
-
-                    <td className='p-3 border-b'>
-                      {student.email || '-'}
-                    </td>
-
-                    <td className='p-3 border-b'>
-                      <button
-                        onClick={() =>
-                          handleDelete(student.id || student.studentId)
-                        }
-                        className='bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600'
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <button className="btn primary" disabled={busy}>Lưu hồ sơ</button>
+    </form>}
+    <section className="shadow-md">
+      <header className="flex items-center gap-3 flex-wrap mb-5">
+        <h2 className="mr-auto">Danh sách sinh viên · {students.length}</h2>
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm theo tên hoặc mã" className="px-3"/>
+        <button onClick={refresh} disabled={busy} aria-label="Tải lại" className="icon-btn"><RefreshCw size={16}/></button>
+      </header>
+      <p className="notice mb-5"><ImagePlus/>Chọn ảnh JPEG hoặc PNG, tối đa 8 MB. Chỉ một người, nhìn thẳng và đủ sáng. Nếu đã đăng ký ở phiên bản cũ, hãy tải lại ảnh.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full"><thead><tr>{['Mã sinh viên','Họ và tên','Lớp học','Khuôn mặt','Thao tác'].map(t => <th key={t}>{t}</th>)}</tr></thead>
+          <tbody>{visible.map(s => {
+            const registered = s.face_status === 'completed' && s.face_image_url?.includes('/facejob-')
+            return <tr key={s.id}><td>{s.studentCode}</td><td><strong>{s.fullName}</strong><p className="muted">{s.email}</p></td>
+              <td>{s.classIds.join(', ') || '—'}</td>
+              <td className={registered ? 'accent' : 'muted'}>{jobs[s.id] ? 'Đang xử lý…' : registered ? 'Đã đăng ký' : s.face_status === 'failed' ? 'Cần thử lại' : s.face_image_url ? 'Cần cập nhật' : 'Chưa có ảnh'}</td>
+              <td><div className="flex gap-2 items-center">
+                <button className="icon-btn" title="Chụp từ webcam" aria-label={'Chụp ảnh ' + s.fullName} disabled={!!jobs[s.id]}
+                  onClick={() => setCapturing(s)}><Camera size={17}/></button>
+                <label className="btn secondary relative cursor-pointer focus-within:ring-2">
+                  <ImagePlus size={16}/>{registered ? 'Đổi ảnh' : 'Đăng ký ảnh'}
+                  <input type="file" className="sr-only" disabled={!!jobs[s.id]} accept="image/jpeg,image/png"
+                    onChange={e => { upload(s.id, e.target.files[0]); e.target.value = '' }}/>
+                </label>
+                <button className="icon-btn" aria-label={'Xóa ' + s.fullName} disabled={!!jobs[s.id]} onClick={() => remove(s)}><Trash2 size={16}/></button>
+              </div></td></tr>
+          })}</tbody></table>
       </div>
-    </div>
-  )
+      {!visible.length && <p className="py-6 muted">{busy ? 'Đang tải…' : 'Không có sinh viên phù hợp.'}</p>}
+    </section>
+    {capturing && <FaceCapture student={capturing} close={() => setCapturing(null)}
+      register={file => upload(capturing.id, file)} />}
+  </div>
 }
-
-export default StudentsPage

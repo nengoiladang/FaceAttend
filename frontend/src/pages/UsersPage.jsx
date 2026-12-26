@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { asUTC } from '../utils/recognition'
+import useInitialLoad from '../utils/useInitialLoad'
+import { useMemo, useState } from 'react'
 import {
     getUsers,
     createUser,
@@ -32,7 +34,7 @@ function UsersPage() {
         } catch (error) {
             console.error(error)
             const msg = error?.response?.data?.detail || error?.message || String(error)
-            setError(`Cannot load users: ${msg}`)
+            setError(`Không thể tải tài khoản: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -66,7 +68,7 @@ function UsersPage() {
         event.preventDefault()
 
         if (!form.fullName || !form.email || !form.password) {
-            setError('Please fill full name, email and password.')
+            setError('Hãy nhập họ tên, email và mật khẩu.')
             return
         }
 
@@ -87,7 +89,7 @@ function UsersPage() {
         } catch (error) {
             console.error(error)
             const msg = error?.response?.data?.detail || error?.message || String(error)
-            setError(`Cannot create user: ${msg}`)
+            setError(`Không thể tạo tài khoản: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -113,7 +115,7 @@ function UsersPage() {
         } catch (error) {
             console.error(error)
             const msg = error?.response?.data?.detail || error?.message || String(error)
-            setError(`Cannot update user role: ${msg}`)
+            setError(`Không thể đổi vai trò: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -139,7 +141,7 @@ function UsersPage() {
         } catch (error) {
             console.error(error)
             const msg = error?.response?.data?.detail || error?.message || String(error)
-            setError(`Cannot update user status: ${msg}`)
+            setError(`Không thể đổi trạng thái: ${msg}`)
         } finally {
             setLoading(false)
         }
@@ -147,7 +149,7 @@ function UsersPage() {
 
     const handleDelete = async (userId) => {
         const confirmed = window.confirm(
-            'Are you sure you want to delete this user?'
+            'Xóa tài khoản này?'
         )
 
         if (!confirmed) return
@@ -164,25 +166,23 @@ function UsersPage() {
         } catch (error) {
             console.error(error)
             const msg = error?.response?.data?.detail || error?.message || String(error)
-            setError(`Cannot delete user: ${msg}`)
+            setError(`Không thể xóa tài khoản: ${msg}`)
         } finally {
             setLoading(false)
         }
     }
 
-    useEffect(() => {
-        fetchUsers()
-    }, [])
+    useInitialLoad(fetchUsers)
 
     return (
         <div className='space-y-6'>
             <div>
                 <h1 className='text-4xl font-bold mb-2'>
-                    User Management
+                    Tài khoản
                 </h1>
 
                 <p className='text-gray-500'>
-                    Manage accounts, roles and permissions for the system.
+                    Quản lý tài khoản giảng viên và quản trị viên.
                 </p>
             </div>
 
@@ -197,13 +197,13 @@ function UsersPage() {
                 className='bg-white rounded-xl shadow-md p-6 max-w-4xl space-y-4'
             >
                 <h2 className='text-2xl font-semibold'>
-                    Add New User
+                    Thêm tài khoản
                 </h2>
 
                 <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
                     <div>
                         <label className='block font-semibold mb-2'>
-                            Full Name
+                            Họ và tên
                         </label>
 
                         <input
@@ -211,7 +211,7 @@ function UsersPage() {
                             value={form.fullName}
                             onChange={handleChange}
                             className='w-full border rounded-lg px-3 py-2'
-                            placeholder='Example: Nguyen Van A'
+                            placeholder='Nguyễn Văn A'
                         />
                     </div>
 
@@ -226,13 +226,13 @@ function UsersPage() {
                             value={form.email}
                             onChange={handleChange}
                             className='w-full border rounded-lg px-3 py-2'
-                            placeholder='Example: user@gmail.com'
+                            placeholder='ten@truong.edu.vn'
                         />
                     </div>
 
                     <div>
                         <label className='block font-semibold mb-2'>
-                            Password
+                            Mật khẩu
                         </label>
 
                         <input
@@ -241,13 +241,13 @@ function UsersPage() {
                             value={form.password}
                             onChange={handleChange}
                             className='w-full border rounded-lg px-3 py-2'
-                            placeholder='Example: password123'
+                            placeholder='Nhập mật khẩu'
                         />
                     </div>
 
                     <div>
                         <label className='block font-semibold mb-2'>
-                            Role
+                            Vai trò
                         </label>
 
                         <select
@@ -256,8 +256,8 @@ function UsersPage() {
                             onChange={handleChange}
                             className='w-full border rounded-lg px-3 py-2'
                         >
-                            <option value='admin'>Admin</option>
-                            <option value='teacher'>Teacher</option>
+                            <option value='admin'>Quản trị viên</option>
+                            <option value='teacher'>Giảng viên</option>
                         </select>
                     </div>
                 </div>
@@ -267,7 +267,7 @@ function UsersPage() {
                     disabled={loading}
                     className='bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400'
                 >
-                    {loading ? 'Saving...' : 'Add User'}
+                    {loading ? 'Đang lưu…' : 'Tạo tài khoản'}
                 </button>
             </form>
 
@@ -275,20 +275,20 @@ function UsersPage() {
                 <div className='flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-4'>
                     <div>
                         <h2 className='text-2xl font-semibold'>
-                            User List
+                            Danh sách tài khoản
                         </h2>
 
                         <p className='text-gray-500'>
-                            Total: {filteredUsers.length} users
+                            {filteredUsers.length} tài khoản
                         </p>
                     </div>
 
-                    <div className='grid grid-cols-1 md:grid-cols-3 gap-3'>
+                    <div className='grid grid-cols-1 lg:grid-cols-3 gap-3'>
                         <input
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
                             className='border rounded-lg px-3 py-2'
-                            placeholder='Search name or email'
+                            placeholder='Tìm tên hoặc email'
                         />
 
                         <select
@@ -296,9 +296,9 @@ function UsersPage() {
                             onChange={(e) => setRoleFilter(e.target.value)}
                             className='border rounded-lg px-3 py-2'
                         >
-                            <option value='all'>All roles</option>
-                            <option value='admin'>Admin</option>
-                            <option value='teacher'>Teacher</option>
+                            <option value='all'>Tất cả vai trò</option>
+                            <option value='admin'>Quản trị viên</option>
+                            <option value='teacher'>Giảng viên</option>
                         </select>
 
                         <button
@@ -306,20 +306,20 @@ function UsersPage() {
                             disabled={loading}
                             className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
                         >
-                            Refresh
+                            Tải lại
                         </button>
                     </div>
                 </div>
 
                 {loading && (
                     <p className='text-gray-500'>
-                        Loading users...
+                        Đang tải tài khoản…
                     </p>
                 )}
 
                 {!loading && filteredUsers.length === 0 && (
                     <p className='text-gray-500'>
-                        No users found.
+                        Chưa có tài khoản.
                     </p>
                 )}
 
@@ -329,7 +329,7 @@ function UsersPage() {
                             <thead>
                                 <tr className='bg-gray-100'>
                                     <th className='text-left p-3 border-b'>
-                                        Full Name
+                                        Họ và tên
                                     </th>
 
                                     <th className='text-left p-3 border-b'>
@@ -337,19 +337,19 @@ function UsersPage() {
                                     </th>
 
                                     <th className='text-left p-3 border-b'>
-                                        Role
+                                        Vai trò
                                     </th>
 
                                     <th className='text-left p-3 border-b'>
-                                        Status
+                                        Trạng thái
                                     </th>
 
                                     <th className='text-left p-3 border-b'>
-                                        Created At
+                                        Ngày tạo
                                     </th>
 
                                     <th className='text-left p-3 border-b'>
-                                        Action
+                                        Thao tác
                                     </th>
                                 </tr>
                             </thead>
@@ -373,8 +373,8 @@ function UsersPage() {
                                                 }
                                                 className='border rounded-lg px-2 py-1'
                                             >
-                                                <option value='admin'>admin</option>
-                                                <option value='teacher'>teacher</option>
+                                                <option value='admin'>Quản trị viên</option>
+                                                <option value='teacher'>Giảng viên</option>
                                             </select>
                                         </td>
 
@@ -386,13 +386,13 @@ function UsersPage() {
                                                 }
                                                 className='border rounded-lg px-2 py-1'
                                             >
-                                                <option value='active'>active</option>
-                                                <option value='inactive'>inactive</option>
+                                                <option value='active'>Hoạt động</option>
+                                                <option value='inactive'>Đã khóa</option>
                                             </select>
                                         </td>
 
                                         <td className='p-3 border-b'>
-                                            {user.createdAt || '-'}
+                                            {user.createdAt ? asUTC(user.createdAt).toLocaleDateString('vi-VN') : '-'}
                                         </td>
 
                                         <td className='p-3 border-b'>
@@ -400,7 +400,7 @@ function UsersPage() {
                                                 onClick={() => handleDelete(user.id)}
                                                 className='bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600'
                                             >
-                                                Delete
+                                                Xóa
                                             </button>
                                         </td>
                                     </tr>

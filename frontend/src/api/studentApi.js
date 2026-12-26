@@ -1,10 +1,6 @@
-import api from './axios'
+import api, { allPages } from './axios'
 
-export const getStudents = async () => {
-  const response = await api.get('/students')
-  // backend returns { data: [...], total, page, limit }
-  return response.data.data || response.data
-}
+export const getStudents = () => allPages('/students')
 
 export const createStudent = async (studentData) => {
   const payload = {

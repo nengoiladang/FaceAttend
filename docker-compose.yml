@@ -1,44 +1,61 @@
 services:
   postgres:
     image: postgres:15
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d attendance_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
     environment:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: password
       POSTGRES_DB: attendance_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   redis:
     image: redis:alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
   qdrant:
     image: qdrant/qdrant
+    volumes:
+      - vector_data:/qdrant/storage
     ports:
-      - "6333:6333"
+      - "127.0.0.1:6333:6333"
 
   minio:
-    image: minio/minio
+    build:
+      context: .
+      dockerfile: minio.Dockerfile
+    volumes:
+      - object_data:/data
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: admin123
       MINIO_ROOT_PASSWORD: admin123
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
 
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     volumes:
-      - .:/app
+      - ./backend/data:/app/backend/data
     depends_on:
-      - postgres
-      - redis
-      - qdrant
-      - minio
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
+      minio:
+        condition: service_started
     environment:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_BACKEND_URL: redis://redis:6379/1
@@ -59,21 +76,21 @@ services:
     command: >
       sh -c "uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   celery-worker:
     build:
       context: .
-      dockerfile: backend/Dockerfile
-    working_dir: /app/worker
+      dockerfile: worker/Dockerfile
     volumes:
-      - .:/app
+      - model_data:/root/.deepface
     depends_on:
+      - backend
       - redis
       - qdrant
       - minio
     environment:
-      PYTHONUNBUFFERED: "1"
+      POSTGRES_HOST: postgres
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_BACKEND_URL: redis://redis:6379/1
@@ -85,34 +102,34 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       QDRANT_COLLECTION: face_embeddings
-    command: ["celery", "-A", "worker:celery_app", "worker", "--loglevel=info", "--hostname=face-worker@%h"]
+
 
   frontend-user:
     build:
       context: .
       dockerfile: frontend/Dockerfile.user
-    volumes:
-      - .:/app
-      - /app/frontend/node_modules
     depends_on:
       - backend
     environment:
       VITE_API_BASE_URL: http://localhost:8000
       VITE_VISIBLE_ROLES: student
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
 
   frontend-admin:
     build:
       context: .
       dockerfile: frontend/Dockerfile.admin
-    volumes:
-      - .:/app
-      - /app/frontend/node_modules
     depends_on:
       - backend
     environment:
       VITE_API_BASE_URL: http://localhost:8000
       VITE_VISIBLE_ROLES: admin,teacher
     ports:
-      - "5174:5174"
+      - "127.0.0.1:5174:5174"
+
+volumes:
+  pg_data:
+  vector_data:
+  object_data:
+  model_data:

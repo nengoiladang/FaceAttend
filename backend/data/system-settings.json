@@ -1,9 +1,9 @@
 {
-  "confidenceThreshold": 0.75,
+  "confidenceThreshold": 0.7,
   "autoCaptureInterval": 3000,
-  "duplicatePrevention": true,
-  "recognitionCooldown": 30,
+  "duplicatePrevention": false,
+  "recognitionCooldown": 0,
   "saveUnknownFaces": true,
   "saveAttendanceSnapshots": true,
-  "maxFacesPerFrame": 1
+  "maxFacesPerFrame": 2
 }

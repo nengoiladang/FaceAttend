@@ -1,350 +1,64 @@
-import { useEffect, useState } from 'react'
-import {
-  getSettings,
-  updateSettings,
-} from '../api/settingsApi'
+import { useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
+import { getSettings, updateSettings } from '../api/settingsApi'
+import useInitialLoad from '../utils/useInitialLoad'
 
-function SettingsPage() {
-  const [settings, setSettings] = useState({
-    confidenceThreshold: 0.75,
-    autoCaptureInterval: 3000,
-    duplicatePrevention: true,
-    recognitionCooldown: 30,
-    saveUnknownFaces: true,
-    saveAttendanceSnapshots: true,
-    maxFacesPerFrame: 1,
-  })
-
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
-
-  const fetchSettings = async () => {
-    try {
-      setLoading(true)
-      setError('')
-      setSuccess('')
-
-      const data = await getSettings()
-
-      setSettings({
-        confidenceThreshold:
-          data.confidenceThreshold ?? 0.75,
-        autoCaptureInterval:
-          data.autoCaptureInterval ?? 3000,
-        duplicatePrevention:
-          data.duplicatePrevention ?? true,
-        recognitionCooldown:
-          data.recognitionCooldown ?? 30,
-        saveUnknownFaces:
-          data.saveUnknownFaces ?? true,
-        saveAttendanceSnapshots:
-          data.saveAttendanceSnapshots ?? true,
-        maxFacesPerFrame:
-          data.maxFacesPerFrame ?? 1,
-      })
-    } catch (error) {
-      console.error(error)
-      setError('Cannot load system settings.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleChange = (event) => {
-    const { name, value, type, checked } = event.target
-
-    setSettings((prev) => ({
-      ...prev,
-      [name]:
-        type === 'checkbox'
-          ? checked
-          : type === 'number' || type === 'range'
-            ? Number(value)
-            : value,
-    }))
-  }
-
-  const handleSubmit = async (event) => {
-    event.preventDefault()
-
-    if (
-      settings.confidenceThreshold < 0 ||
-      settings.confidenceThreshold > 1
-    ) {
-      setError('Confidence threshold must be between 0 and 1.')
-      return
-    }
-
-    if (settings.autoCaptureInterval < 500) {
-      setError('Auto capture interval must be at least 500ms.')
-      return
-    }
-
-    try {
-      setSaving(true)
-      setError('')
-      setSuccess('')
-
-      await updateSettings(settings)
-
-      setSuccess('Settings saved successfully.')
-    } catch (error) {
-      console.error(error)
-      setError('Cannot save system settings.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const resetDefault = () => {
-    setSettings({
-      confidenceThreshold: 0.75,
-      autoCaptureInterval: 3000,
-      duplicatePrevention: true,
-      recognitionCooldown: 30,
-      saveUnknownFaces: true,
-      saveAttendanceSnapshots: true,
-      maxFacesPerFrame: 1,
-    })
-  }
-
-  useEffect(() => {
-    fetchSettings()
-  }, [])
-
-  return (
-    <div className='space-y-6'>
-      <div>
-        <h1 className='text-4xl font-bold mb-2'>
-          System Settings
-        </h1>
-
-        <p className='text-gray-500'>
-          Configure recognition behavior, attendance policy and storage options.
-        </p>
-      </div>
-
-      {error && (
-        <div className='bg-red-100 text-red-700 p-4 rounded-lg max-w-4xl'>
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className='bg-green-100 text-green-700 p-4 rounded-lg max-w-4xl'>
-          {success}
-        </div>
-      )}
-
-      <form
-        onSubmit={handleSubmit}
-        className='bg-white rounded-xl shadow-md p-6 max-w-4xl space-y-6'
-      >
-        <div className='flex items-center justify-between'>
-          <h2 className='text-2xl font-semibold'>
-            Recognition Settings
-          </h2>
-
-          <button
-            type='button'
-            onClick={fetchSettings}
-            disabled={loading}
-            className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
-          >
-            {loading ? 'Loading...' : 'Reload'}
-          </button>
-        </div>
-
-        <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
-          <div>
-            <label className='block font-semibold mb-2'>
-              Confidence Threshold
-            </label>
-
-            <input
-              name='confidenceThreshold'
-              type='range'
-              min='0'
-              max='1'
-              step='0.01'
-              value={settings.confidenceThreshold}
-              onChange={handleChange}
-              className='w-full'
-            />
-
-            <div className='flex items-center justify-between mt-2 text-sm text-gray-600'>
-              <span>0%</span>
-              <span className='font-semibold text-blue-600'>
-                {Math.round(settings.confidenceThreshold * 100)}%
-              </span>
-              <span>100%</span>
-            </div>
-
-            <p className='text-sm text-gray-500 mt-2'>
-              Minimum confidence required to mark a face as recognized.
-            </p>
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Auto Capture Interval milliseconds
-            </label>
-
-            <input
-              name='autoCaptureInterval'
-              type='number'
-              min='500'
-              step='500'
-              value={settings.autoCaptureInterval}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-            />
-
-            <p className='text-sm text-gray-500 mt-2'>
-              Time between two automatic frame captures.
-            </p>
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Recognition Cooldown seconds
-            </label>
-
-            <input
-              name='recognitionCooldown'
-              type='number'
-              min='0'
-              value={settings.recognitionCooldown}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-            />
-
-            <p className='text-sm text-gray-500 mt-2'>
-              Prevent the same person from being repeatedly processed too quickly.
-            </p>
-          </div>
-
-          <div>
-            <label className='block font-semibold mb-2'>
-              Max Faces Per Frame
-            </label>
-
-            <input
-              name='maxFacesPerFrame'
-              type='number'
-              min='1'
-              max='20'
-              value={settings.maxFacesPerFrame}
-              onChange={handleChange}
-              className='w-full border rounded-lg px-3 py-2'
-            />
-
-            <p className='text-sm text-gray-500 mt-2'>
-              Maximum number of faces AI should process in a single image.
-            </p>
-          </div>
-        </div>
-
-        <div className='border-t pt-6'>
-          <h2 className='text-2xl font-semibold mb-4'>
-            Attendance Policy
-          </h2>
-
-          <div className='space-y-4'>
-            <label className='flex items-center gap-3'>
-              <input
-                name='duplicatePrevention'
-                type='checkbox'
-                checked={settings.duplicatePrevention}
-                onChange={handleChange}
-                className='w-5 h-5'
-              />
-
-              <div>
-                <p className='font-semibold'>
-                  Prevent duplicate attendance
-                </p>
-
-                <p className='text-sm text-gray-500'>
-                  A student can only be marked present once in the same session.
-                </p>
-              </div>
-            </label>
-
-            <label className='flex items-center gap-3'>
-              <input
-                name='saveUnknownFaces'
-                type='checkbox'
-                checked={settings.saveUnknownFaces}
-                onChange={handleChange}
-                className='w-5 h-5'
-              />
-
-              <div>
-                <p className='font-semibold'>
-                  Save unknown faces
-                </p>
-
-                <p className='text-sm text-gray-500'>
-                  Store unrecognized face snapshots for later review.
-                </p>
-              </div>
-            </label>
-
-            <label className='flex items-center gap-3'>
-              <input
-                name='saveAttendanceSnapshots'
-                type='checkbox'
-                checked={settings.saveAttendanceSnapshots}
-                onChange={handleChange}
-                className='w-5 h-5'
-              />
-
-              <div>
-                <p className='font-semibold'>
-                  Save attendance snapshots
-                </p>
-
-                <p className='text-sm text-gray-500'>
-                  Store captured images for audit and verification.
-                </p>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div className='bg-gray-50 rounded-xl p-4'>
-          <h3 className='font-semibold mb-2'>
-            Current Configuration Preview
-          </h3>
-
-          <pre className='text-sm overflow-x-auto'>
-            {JSON.stringify(settings, null, 2)}
-          </pre>
-        </div>
-
-        <div className='flex gap-3'>
-          <button
-            type='submit'
-            disabled={saving}
-            className='bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400'
-          >
-            {saving ? 'Saving...' : 'Save Settings'}
-          </button>
-
-          <button
-            type='button'
-            onClick={resetDefault}
-            className='bg-gray-500 text-white px-5 py-2 rounded-lg hover:bg-gray-600'
-          >
-            Reset Default
-          </button>
-        </div>
-      </form>
-    </div>
-  )
+const defaults = {
+  confidenceThreshold: 0.75, autoCaptureInterval: 3000, duplicatePrevention: true,
+  recognitionCooldown: 30, saveUnknownFaces: true, saveAttendanceSnapshots: true, maxFacesPerFrame: 1,
 }
 
-export default SettingsPage
+export default function SettingsPage() {
+  const [values, setValues] = useState(defaults)
+  const [busy, setBusy] = useState(true)
+  const [message, setMessage] = useState('')
+  useInitialLoad(async () => {
+    try { setValues(await getSettings()) }
+    catch { setMessage('Không tải được cấu hình hiện tại.') }
+    finally { setBusy(false) }
+  })
+
+  function change(e) {
+    const { name, type, checked, value } = e.target
+    setValues(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : Number(value) }))
+    setMessage('')
+  }
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      setValues(await updateSettings(values))
+      setMessage('Đã lưu cài đặt. Tải lại trang điểm danh để áp dụng thời gian chờ tự động.')
+    } catch { setMessage('Không lưu được cài đặt.') }
+    finally { setBusy(false) }
+  }
+
+  return <div className="space-y-6">
+    <header><h1>Cài đặt</h1><p className="muted">Điều chỉnh nhận diện, tần suất và lưu trữ ảnh.</p></header>
+    <form onSubmit={save} className="space-y-5 shadow-md">
+      <h2>Nhận diện khuôn mặt</h2>
+      <p className="notice"><ShieldCheck/>Mỗi lượt chỉ xác minh một khuôn mặt. Cả hai ảnh chính diện đều phải đạt ngưỡng.</p>
+      <label className="block">Ngưỡng tương đồng cosine · {values.confidenceThreshold.toFixed(2)}
+        <input className="block w-full mt-3" type="range" min="0" max="1" step=".01" name="confidenceThreshold" value={values.confidenceThreshold} onChange={change}/>
+      </label>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <label>Khoảng nghỉ giữa các lượt tự động (ms)<input className="w-full mt-2 px-3" name="autoCaptureInterval" type="number" required min="500" value={values.autoCaptureInterval} onChange={change}/></label>
+        <label>Thời gian chờ cho cùng sinh viên (giây)<input className="w-full mt-2 px-3" name="recognitionCooldown" type="number" required min="0" value={values.recognitionCooldown} onChange={change}/></label>
+      </div>
+      <h2 className="pt-5 border-t">Bản ghi và ảnh</h2>
+      {[
+        ['duplicatePrevention','Chỉ ghi một lần cho mỗi sinh viên trong phiên'],
+        ['saveAttendanceSnapshots','Lưu một ảnh chính diện khi điểm danh thành công'],
+        ['saveUnknownFaces','Lưu một ảnh nếu đã xác minh người thật nhưng chưa khớp danh tính'],
+      ].map(([key,title]) => <label key={key} className="flex items-center gap-3">
+        <input type="checkbox" className="w-4 h-4" checked={values[key]} name={key} onChange={change}/>{title}
+      </label>)}
+      {message && <p role="status">{message}</p>}
+      <div className="flex gap-3">
+        <button className="btn primary" disabled={busy}>Lưu cài đặt</button>
+        <button className="btn secondary" type="button" onClick={() => {setValues(defaults); setMessage('')}}>Đặt lại mặc định</button>
+      </div>
+    </form>
+  </div>
+}

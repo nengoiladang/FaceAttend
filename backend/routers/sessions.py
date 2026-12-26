@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from schemas.common import SessionCreateRequest
-from services.store import ATTENDANCE_RECORDS, build_session_payload, get_optional_current_user, iso_now, make_incremental_session_id, paginate
+from services.store import build_session_payload, get_staff_user, iso_now, make_incremental_session_id, paginate
 from app import db
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -13,7 +13,7 @@ async def get_sessions(
     status: str | None = None,
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
-    current_user: dict = Depends(get_optional_current_user),
+    current_user: dict = Depends(get_staff_user),
 ):
     sessions = db.list_sessions()
 
@@ -27,7 +27,7 @@ async def get_sessions(
 
 
 @router.post("")
-async def create_session(payload: SessionCreateRequest, current_user: dict = Depends(get_optional_current_user)):
+async def create_session(payload: SessionCreateRequest, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
     if not db.get_class(payload.class_id):
@@ -49,13 +49,13 @@ async def create_session(payload: SessionCreateRequest, current_user: dict = Dep
 
 
 @router.get("/active")
-async def get_active_sessions(current_user: dict = Depends(get_optional_current_user)):
+async def get_active_sessions(current_user: dict = Depends(get_staff_user)):
     sessions = [s for s in db.list_sessions() if s.get("status") == "ACTIVE"]
     return [build_session_payload(session) for session in sessions]
 
 
 @router.get("/{session_id}")
-async def get_session_detail(session_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def get_session_detail(session_id: str, current_user: dict = Depends(get_staff_user)):
     session = db.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -66,7 +66,7 @@ async def get_session_detail(session_id: str, current_user: dict = Depends(get_o
 
 
 @router.patch("/{session_id}/start")
-async def start_session(session_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def start_session(session_id: str, current_user: dict = Depends(get_staff_user)):
     session = db.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -77,7 +77,7 @@ async def start_session(session_id: str, current_user: dict = Depends(get_option
 
 
 @router.patch("/{session_id}/close")
-async def close_session(session_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def close_session(session_id: str, current_user: dict = Depends(get_staff_user)):
     session = db.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -88,7 +88,7 @@ async def close_session(session_id: str, current_user: dict = Depends(get_option
 
 
 @router.delete("/{session_id}")
-async def delete_session(session_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def delete_session(session_id: str, current_user: dict = Depends(get_staff_user)):
     session = db.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -101,7 +101,7 @@ async def delete_session(session_id: str, current_user: dict = Depends(get_optio
 
 
 @router.get("/{session_id}/export")
-async def export_session_csv(session_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def export_session_csv(session_id: str, current_user: dict = Depends(get_staff_user)):
     session = db.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")

@@ -1,14 +1,6 @@
-deepface
-minio
-qdrant_client
-psycopg2-binary
-tensorflow
-tf-keras
-fastapi 
-uvicorn 
-websockets
-pydantic
-celery
-redis>=5.0.0
-python-multipart
-sqlalchemy
+-r backend/requirements.txt
+deepface==0.0.99
+opencv-python>=4.10
+tensorflow==2.21.*
+tf-keras==2.21.*
+torch==2.14.0

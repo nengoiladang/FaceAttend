@@ -1,4 +1,31 @@
-# Face Attendance Frontend
+# FaceAttend · React + Vite
+
+Xem [README chính](../README.md) và [đối chiếu kiến trúc](../docs/architecture.md) để chạy demo. Cổng 5174 cho giảng viên và quản trị viên, cổng 5173 cho sinh viên xem lịch sử. Cả hai dùng chung mã trong `src`. Các nút tài khoản mẫu được lọc theo `VITE_VISIBLE_ROLES`. Backend kiểm tra token và vai trò khi xử lý yêu cầu.
+
+## Phát triển cục bộ
+
+Chạy các lệnh sau trong thư mục `frontend` với Node 20.19+ khi backend đã hoạt động và cổng 5173 còn trống. Nếu dùng Compose cho hai giao diện, chạy `docker compose up -d --build` từ gốc sau khi sửa mã.
+
+```bash
+npm ci
+npm run lint
+npm run build
+npm run dev
+```
+
+`VITE_API_BASE_URL` mặc định là `http://localhost:8000`. Các đường dẫn thật có trong [Swagger](http://localhost:8000/docs). Gửi token Bearer cho các API nghiệp vụ và query token khi bắt tay WebSocket. Trang điểm danh thực hiện tuần tự các bước sau.
+
+1. Lấy `GET /sessions/active`, chọn phiên rồi kết nối `/ws/{session_id}`. Tải lại lịch sử khi kết nối lại.
+2. Người dùng bật webcam, bắt đầu quét. `POST /attendance/challenge` nhận `{classId, sessionId}` và trả về `{challengeId, direction, expiresIn}`.
+3. Gửi `POST /attendance/recognize` với `{classId, sessionId, challengeId, images}`. Mảng images chứa ba JPEG base64 theo thứ tự chính diện, quay đầu, chính diện.
+4. Đợi sự kiện `RECOGNITION_SUCCESS` hoặc `RECOGNITION_FAILED` có `jobId` khớp `job_id` từ HTTP 202. Nếu lỡ sự kiện, đọc `GET /attendance/jobs/{job_id}`.
+
+Đăng ký qua `POST /students/{student_id}/register-face` dùng multipart trường `file`. Có thể đăng ký lại trực tiếp trong danh sách sinh viên.
+
+---
+
+<details>
+<summary>Bản đề xuất ban đầu, lưu tham khảo. Các ví dụ API đồng bộ, tiền tố /api và AI service bên dưới đã lỗi thời.</summary>
 
 Frontend cho hệ thống điểm danh bằng nhận diện khuôn mặt realtime.
 
@@ -1767,3 +1794,5 @@ attendance.status
 ````
 
 ---
+
+</details>

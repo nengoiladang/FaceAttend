@@ -1,4 +1,4 @@
-import api from './axios'
+import api, { allPages } from './axios'
 
 const normalizeSession = (session) => ({
   ...session,
@@ -9,14 +9,8 @@ const normalizeSession = (session) => ({
 })
 
 export const getSessions = async () => {
-  const response = await api.get('/sessions')
-  const data = response.data
-  const sessions = data.data || data.sessions || data || []
-
-  return {
-    ...data,
-    sessions: Array.isArray(sessions) ? sessions.map(normalizeSession) : [],
-  }
+  const sessions = await allPages('/sessions')
+  return { sessions: sessions.map(normalizeSession) }
 }
 
 export const createSession = async (sessionData) => {

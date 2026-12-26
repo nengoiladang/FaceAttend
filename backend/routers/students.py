@@ -1,18 +1,22 @@
+import json
 import os
 from io import BytesIO
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from minio import Minio
+from qdrant_client import QdrantClient
+from qdrant_client.models import Filter, FieldCondition, MatchValue
 
+from services.images import validate_image
 from schemas.common import StudentCreateRequest, StudentUpdateRequest
 from services.store import (
-    FACE_REGISTER_JOBS,
+    results,
     build_student_payload,
-    get_optional_current_user,
+    get_current_user,
     iso_now,
     make_id,
     paginate,
-    run_face_registration_job,
+    celery_app,
 )
 from app import db
 
@@ -22,6 +26,9 @@ MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "admin123")
 MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "admin123")
 MINIO_SECURE = os.getenv("MINIO_SECURE", "false").lower() == "true"
 MINIO_FACE_BUCKET = "faces"
+QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
+QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
+QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "face_embeddings")
 
 
 def get_minio_client() -> Minio:
@@ -38,6 +45,27 @@ def ensure_bucket_exists(client: Minio, bucket_name: str) -> None:
         client.make_bucket(bucket_name)
 
 
+def get_qdrant_client() -> QdrantClient:
+    return QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT)
+
+
+def delete_student_vectors_from_qdrant(student_id: str) -> bool:
+    client = get_qdrant_client()
+    result = client.delete(
+        collection_name=QDRANT_COLLECTION,
+        points_selector=Filter(
+            must=[
+                FieldCondition(
+                    key="student_id",
+                    match=MatchValue(value=student_id),
+                )
+            ]
+        ),
+        wait=True,
+    )
+    return bool(result)
+
+
 def create_student_user(student_id: str, student_code: str, full_name: str, email: str | None, password: str | None) -> str:
     user_id = f"user-{student_id}"
     user = {
@@ -47,17 +75,7 @@ def create_student_user(student_id: str, student_code: str, full_name: str, emai
         "full_name": full_name,
         "role": "student",
     }
-    try:
-        db.save_user(user)
-    except Exception:
-        pass
-    # Keep in-memory store in sync for token resolution until tokens move to DB.
-    try:
-        from services.store import USERS as _USERS
-
-        _USERS[user_id] = user
-    except Exception:
-        pass
+    db.save_user(user)
     return user_id
 
 router = APIRouter(prefix="/students", tags=["students"])
@@ -68,7 +86,7 @@ async def get_students(
     classId: str | None = None,
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
-    current_user: dict = Depends(get_optional_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
     students = db.list_students()
 
@@ -83,7 +101,7 @@ async def get_students(
 
 
 @router.post("")
-async def create_student(payload: StudentCreateRequest, current_user: dict = Depends(get_optional_current_user)):
+async def create_student(payload: StudentCreateRequest, current_user: dict = Depends(get_current_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -126,7 +144,7 @@ async def create_student(payload: StudentCreateRequest, current_user: dict = Dep
 
 
 @router.get("/{student_id}")
-async def get_student_detail(student_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def get_student_detail(student_id: str, current_user: dict = Depends(get_current_user)):
     student = db.get_student(student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
@@ -138,7 +156,7 @@ async def get_student_detail(student_id: str, current_user: dict = Depends(get_o
 
 
 @router.put("/{student_id}")
-async def update_student(student_id: str, payload: StudentUpdateRequest, current_user: dict = Depends(get_optional_current_user)):
+async def update_student(student_id: str, payload: StudentUpdateRequest, current_user: dict = Depends(get_current_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -170,25 +188,30 @@ async def update_student(student_id: str, payload: StudentUpdateRequest, current
 
 
 @router.delete("/{student_id}")
-async def delete_student(student_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def delete_student(student_id: str, current_user: dict = Depends(get_current_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
     existed = db.delete_student(student_id)
     if not existed:
         raise HTTPException(status_code=404, detail="Student not found")
+
+    qdrant_deleted = False
+    try:
+        qdrant_deleted = delete_student_vectors_from_qdrant(student_id)
+    except Exception:
+        qdrant_deleted = False
+
     # remove attendance records tied to student
     # (best-effort: delete from DB attendance table)
-    # TODO: remove vector in Qdrant if needed
-    return {"success": True, "qdrant_deleted": True, "deleted_student_id": student_id}
+    return {"success": True, "qdrant_deleted": qdrant_deleted, "deleted_student_id": student_id}
 
 
 @router.post("/{student_id}/register-face")
 async def register_face(
     student_id: str,
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    current_user: dict = Depends(get_optional_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
@@ -197,13 +220,13 @@ async def register_face(
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    filename = file.filename or "face.jpg"
-    object_name = f"{student_id}/{filename}"
+    job_id = make_id("facejob")
+    object_name = f"{student_id}/{job_id}"
     image_url = f"minio://{MINIO_FACE_BUCKET}/{object_name}"
 
     minio_client = get_minio_client()
     ensure_bucket_exists(minio_client, MINIO_FACE_BUCKET)
-    file_bytes = await file.read()
+    file_bytes = validate_image(await file.read(8_000_001))
     minio_client.put_object(
         MINIO_FACE_BUCKET,
         object_name,
@@ -212,38 +235,24 @@ async def register_face(
         content_type=file.content_type or "image/jpeg",
     )
 
-    job_id = make_id("facejob")
-    FACE_REGISTER_JOBS[job_id] = {
-        "id": job_id,
-        "student_id": student_id,
-        "status": "pending",
-        "image_url": image_url,
-        "created_at": iso_now(),
-        "updated_at": iso_now(),
-    }
-
+    db.update_student(student_id, {"face_status": "pending", "face_image_url": image_url})
     try:
-        db.update_student(student_id, {
-            "face_status": "pending",
-            "face_image_url": image_url,
-        })
-    except Exception:
-        pass
-
-    background_tasks.add_task(run_face_registration_job, student_id, job_id, image_url)
-    return {"message": "Face registration processing started", "status": "pending", "job_id": job_id, "image_url": image_url}
+        celery_app.send_task("process_face_registration", task_id=job_id, args=[
+            student_id, image_url, job_id, student["student_code"], student["full_name"],
+        ])
+    except Exception as exc:
+        db.update_student(student_id, {"face_status": "failed"})
+        raise HTTPException(503, "QUEUE_ERROR") from exc
+    return {"status": "pending", "job_id": job_id, "image_url": image_url}
 
 
 @router.get("/{student_id}/face-status")
-async def get_face_status(student_id: str):
+def get_face_status(student_id: str, current_user: dict = Depends(get_current_user)):
     student = db.get_student(student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
-
-    jobs = [job for job in FACE_REGISTER_JOBS.values() if job["student_id"] == student_id]
-    latest_job = jobs[-1] if jobs else None
-    return {
-        "student_id": student_id,
-        "status": latest_job["status"] if latest_job else student.get("face_status", "pending"),
-        "job": latest_job,
-    }
+    if current_user["role"] == "student" and student.get("user_id") != current_user["id"]:
+        raise HTTPException(403, "Not allowed")
+    job_id = (student.get("face_image_url") or "").rsplit("/", 1)[-1]
+    cached = results.get(f"result:{job_id}") if job_id.startswith("facejob-") else None
+    return {"student_id": student_id, "status": student["face_status"], "job": json.loads(cached) if cached else None}

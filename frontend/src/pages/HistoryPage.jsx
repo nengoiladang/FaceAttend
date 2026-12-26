@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import useInitialLoad from '../utils/useInitialLoad'
+import { asUTC } from '../utils/recognition'
+import { useMemo, useState } from 'react'
 import { getAttendanceHistory } from '../api/historyApi'
 import { getClasses } from '../api/classApi'
 import { getSessions } from '../api/sessionApi'
@@ -31,13 +33,9 @@ function HistoryPage() {
 
       setClasses(classList)
       setSessions(sessionList)
-
-      if (!classId && classList.length > 0) {
-        setClassId(classList[0].id)
-      }
     } catch (fetchError) {
       console.error(fetchError)
-      setError('Cannot load class/session filters.')
+      setError('Không tải được bộ lọc.')
     } finally {
       setFilterLoading(false)
     }
@@ -60,8 +58,8 @@ function HistoryPage() {
       const backendMessage = fetchError.response?.data?.detail
       setError(
         backendMessage
-          ? `Cannot load attendance history: ${backendMessage}`
-          : 'Cannot load attendance history.'
+          ? `Không tải được lịch sử: ${backendMessage}`
+          : 'Không tải được lịch sử.'
       )
     } finally {
       setLoading(false)
@@ -69,15 +67,15 @@ function HistoryPage() {
   }
 
   const clearFilters = () => {
-    const firstClassId = classes[0]?.id || ''
-    setClassId(firstClassId)
+    setClassId('')
     setSessionId('')
-    fetchHistory({ classId: firstClassId, sessionId: '' })
+    fetchHistory({ classId: '', sessionId: '' })
   }
 
   const handleClassChange = (event) => {
     const nextClassId = event.target.value
     setClassId(nextClassId)
+    fetchHistory({classId:nextClassId, sessionId:''})
     setSessionId('')
   }
 
@@ -85,25 +83,17 @@ function HistoryPage() {
     setSessionId(event.target.value)
   }
 
-  useEffect(() => {
-    fetchFilters()
-  }, [])
-
-  useEffect(() => {
-    if (classId) {
-      fetchHistory({ classId, sessionId: '' })
-    }
-  }, [classId])
+  useInitialLoad(() => Promise.all([fetchFilters(), fetchHistory()]))
 
   return (
     <div className='space-y-6'>
       <div>
         <h1 className='text-4xl font-bold mb-2'>
-          Attendance History
+          Lịch sử điểm danh
         </h1>
 
         <p className='text-gray-500'>
-          View attendance records by class and session.
+          Tra cứu kết quả theo lớp và phiên điểm danh.
         </p>
       </div>
 
@@ -115,13 +105,13 @@ function HistoryPage() {
 
       <div className='bg-white rounded-xl shadow-md p-6 max-w-4xl'>
         <h2 className='text-2xl font-semibold mb-4'>
-          Filters
+          Bộ lọc
         </h2>
 
         <div className='grid grid-cols-1 md:grid-cols-3 gap-4'>
           <div>
             <label className='block font-semibold mb-2'>
-              Class ID
+              Mã lớp
             </label>
 
             <select
@@ -130,10 +120,10 @@ function HistoryPage() {
               className='w-full border rounded-lg px-3 py-2'
               disabled={filterLoading}
             >
-              <option value=''>Select a class</option>
+              <option value=''>Tất cả lớp</option>
               {classes.map((classItem) => (
                 <option key={classItem.id} value={classItem.id}>
-                  {classItem.id} - {classItem.name || classItem.className || 'Unnamed class'}
+                  {classItem.id} - {classItem.name || classItem.className || 'Lớp chưa đặt tên'}
                 </option>
               ))}
             </select>
@@ -141,7 +131,7 @@ function HistoryPage() {
 
           <div>
             <label className='block font-semibold mb-2'>
-              Session
+              Phiên
             </label>
 
             <select
@@ -150,10 +140,10 @@ function HistoryPage() {
               className='w-full border rounded-lg px-3 py-2'
               disabled={filterLoading || selectedClassSessions.length === 0}
             >
-              <option value=''>All sessions</option>
+              <option value=''>Tất cả phiên</option>
               {selectedClassSessions.map((session) => (
                 <option key={session.id} value={session.id}>
-                  {session.id} - {session.sessionName || session.session_name || 'Unnamed session'}
+                  {session.id} - {session.sessionName || session.session_name || 'Phiên chưa đặt tên'}
                 </option>
               ))}
             </select>
@@ -165,7 +155,7 @@ function HistoryPage() {
               disabled={loading}
               className='bg-blue-500 text-white px-5 py-2 rounded-lg hover:bg-blue-600 disabled:bg-gray-400'
             >
-              {loading ? 'Loading...' : 'Search'}
+              {loading ? 'Đang tải…' : 'Tìm kiếm'}
             </button>
 
             <button
@@ -173,7 +163,7 @@ function HistoryPage() {
               disabled={loading}
               className='bg-gray-600 text-white px-5 py-2 rounded-lg hover:bg-gray-700 disabled:bg-gray-400'
             >
-              Clear
+              Đặt lại
             </button>
           </div>
         </div>
@@ -182,7 +172,7 @@ function HistoryPage() {
       <div className='bg-white rounded-xl shadow-md p-6'>
         <div className='flex items-center justify-between mb-4'>
           <h2 className='text-2xl font-semibold'>
-            Records
+            Kết quả
           </h2>
 
           <button
@@ -190,19 +180,19 @@ function HistoryPage() {
             disabled={loading}
             className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
           >
-            Refresh
+            Tải lại
           </button>
         </div>
 
         {loading && (
           <p className='text-gray-500'>
-            Loading attendance history...
+            Đang tải lịch sử…
           </p>
         )}
 
         {!loading && history.length === 0 && (
           <p className='text-gray-500'>
-            No attendance records found.
+            Chưa có bản ghi.
           </p>
         )}
 
@@ -212,35 +202,35 @@ function HistoryPage() {
               <thead>
                 <tr className='bg-gray-100'>
                   <th className='text-left p-3 border-b'>
-                    Date
+                    Ngày
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Time
+                    Thời gian
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Class ID
+                    Mã lớp
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Session
+                    Phiên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Student ID
+                    Mã sinh viên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Full Name
+                    Họ và tên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Status
+                    Trạng thái
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Confidence
+                    Tương đồng
                   </th>
                 </tr>
               </thead>
@@ -248,16 +238,16 @@ function HistoryPage() {
               <tbody>
                 {history.map((item, index) => {
                   const recognizedAt = item.recognized_at || item.created_at || item.createdAt || ''
-                  const recognizedDate = recognizedAt ? new Date(recognizedAt) : null
+                  const recognizedDate = recognizedAt ? asUTC(recognizedAt) : null
 
                   return (
                     <tr key={item.id || index}>
                       <td className='p-3 border-b'>
-                        {recognizedDate ? recognizedDate.toLocaleDateString() : '-'}
+                        {recognizedDate ? recognizedDate.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '-'}
                       </td>
 
                       <td className='p-3 border-b'>
-                        {recognizedDate ? recognizedDate.toLocaleTimeString() : '-'}
+                        {recognizedDate ? recognizedDate.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '-'}
                       </td>
 
                       <td className='p-3 border-b'>
@@ -269,7 +259,7 @@ function HistoryPage() {
                       </td>
 
                       <td className='p-3 border-b'>
-                        {item.student_id || item.studentId || item.student?.studentId || item.student?.id || item.student_code || '-'}
+                        {item.student_code || item.student_id || '-'}
                       </td>
 
                       <td className='p-3 border-b'>
@@ -284,7 +274,7 @@ function HistoryPage() {
                               : 'bg-red-100 text-red-700 px-3 py-1 rounded-full text-sm font-semibold'
                           }
                         >
-                          {item.status || 'UNKNOWN'}
+                          {item.status?.toLowerCase() === 'present' ? 'Có mặt' : item.status}
                         </span>
                       </td>
 

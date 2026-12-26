@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
-from services.store import build_attendance_payload, get_optional_current_user
+from services.store import build_attendance_payload, get_current_user
 from app import db
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -9,7 +9,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 @router.get("/stats")
 async def get_dashboard_stats(
     classId: str | None = Query(default=None),
-    current_user: dict = Depends(get_optional_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
     if current_user["role"] != "student":
         return {

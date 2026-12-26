@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import useInitialLoad from '../utils/useInitialLoad'
+import { useMemo, useState } from 'react'
 import {
   getSessions,
   createSession,
@@ -32,7 +33,7 @@ function SessionsPage() {
       setSessions(data.sessions || data || [])
     } catch (error) {
       console.error(error)
-      setError('Cannot load attendance sessions.')
+      setError('Không tải được danh sách phiên.')
     } finally {
       setLoading(false)
     }
@@ -53,7 +54,7 @@ function SessionsPage() {
       }
     } catch (error) {
       console.error(error)
-      setError('Cannot load classes.')
+      setError('Không tải được lớp học.')
     } finally {
       setClassLoading(false)
     }
@@ -85,7 +86,7 @@ function SessionsPage() {
     event.preventDefault()
 
     if (!form.sessionName || !form.classId) {
-      setError('Please fill session name and class ID.')
+      setError('Nhập tên phiên và chọn lớp.')
       return
     }
 
@@ -109,8 +110,8 @@ function SessionsPage() {
       const backendMessage = error.response?.data?.detail
       setError(
         backendMessage
-          ? `Cannot create attendance session: ${backendMessage}`
-          : 'Cannot create attendance session.'
+          ? `Không thể tạo phiên: ${backendMessage}`
+          : 'Không thể tạo phiên.'
       )
     } finally {
       setLoading(false)
@@ -136,7 +137,7 @@ function SessionsPage() {
       )
     } catch (error) {
       console.error(error)
-      setError('Cannot start session.')
+      setError('Không thể mở phiên.')
     } finally {
       setLoading(false)
     }
@@ -161,7 +162,7 @@ function SessionsPage() {
       )
     } catch (error) {
       console.error(error)
-      setError('Cannot close session.')
+      setError('Không thể đóng phiên.')
     } finally {
       setLoading(false)
     }
@@ -169,7 +170,7 @@ function SessionsPage() {
 
   const handleDelete = async (sessionId) => {
     const confirmed = window.confirm(
-      'Are you sure you want to delete this session?'
+      'Xóa phiên điểm danh này?'
     )
 
     if (!confirmed) return
@@ -185,7 +186,7 @@ function SessionsPage() {
       )
     } catch (error) {
       console.error(error)
-      setError('Cannot delete session.')
+      setError('Không thể xóa phiên.')
     } finally {
       setLoading(false)
     }
@@ -207,20 +208,17 @@ function SessionsPage() {
     return 'bg-yellow-100 text-yellow-700'
   }
 
-  useEffect(() => {
-    fetchSessions()
-    fetchClasses()
-  }, [])
+  useInitialLoad(() => Promise.all([fetchSessions(), fetchClasses()]))
 
   return (
     <div className='space-y-6'>
       <div>
         <h1 className='text-4xl font-bold mb-2'>
-          Attendance Sessions
+          Phiên điểm danh
         </h1>
 
         <p className='text-gray-500'>
-          Create, start and close attendance sessions for classes.
+          Tạo phiên cho từng lớp, mở khi bắt đầu và đóng khi kết thúc.
         </p>
       </div>
 
@@ -235,13 +233,13 @@ function SessionsPage() {
         className='bg-white rounded-xl shadow-md p-6 max-w-5xl space-y-4'
       >
         <h2 className='text-2xl font-semibold'>
-          Create New Session
+          Tạo phiên mới
         </h2>
 
         <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
           <div>
             <label className='block font-semibold mb-2'>
-              Session Name
+              Tên phiên
             </label>
 
             <input
@@ -249,13 +247,13 @@ function SessionsPage() {
               value={form.sessionName}
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: Week 5 Attendance'
+              placeholder='Buổi học tuần 5'
             />
           </div>
 
           <div>
             <label className='block font-semibold mb-2'>
-              Class
+              Lớp học
             </label>
 
             <select
@@ -265,10 +263,10 @@ function SessionsPage() {
               className='w-full border rounded-lg px-3 py-2'
               disabled={classLoading}
             >
-              <option value=''>Select a class</option>
+              <option value=''>Chọn lớp</option>
               {classes.map((classItem) => (
                 <option key={classItem.id} value={classItem.id}>
-                  {classItem.id} - {classItem.name || classItem.className || 'Unnamed class'}
+                  {classItem.id} - {classItem.name || classItem.className || 'Lớp chưa đặt tên'}
                 </option>
               ))}
             </select>
@@ -281,7 +279,7 @@ function SessionsPage() {
           disabled={loading}
           className='bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400'
         >
-          {loading ? 'Creating...' : 'Create Session'}
+          {loading ? 'Đang tạo…' : 'Tạo phiên'}
         </button>
       </form>
 
@@ -289,20 +287,20 @@ function SessionsPage() {
         <div className='flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-4'>
           <div>
             <h2 className='text-2xl font-semibold'>
-              Session List
+              Danh sách phiên
             </h2>
 
             <p className='text-gray-500'>
-              Total: {filteredSessions.length} sessions
+              {filteredSessions.length} phiên
             </p>
           </div>
 
-          <div className='grid grid-cols-1 md:grid-cols-3 gap-3'>
+          <div className='grid grid-cols-1 lg:grid-cols-3 gap-3'>
             <input
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               className='border rounded-lg px-3 py-2'
-              placeholder='Search session or class'
+              placeholder='Tìm phiên hoặc lớp'
             />
 
             <select
@@ -310,11 +308,11 @@ function SessionsPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className='border rounded-lg px-3 py-2'
             >
-              <option value='all'>All status</option>
-              <option value='DRAFT'>DRAFT</option>
-              <option value='ACTIVE'>ACTIVE</option>
-              <option value='CLOSED'>CLOSED</option>
-              <option value='EXPIRED'>EXPIRED</option>
+              <option value='all'>Tất cả trạng thái</option>
+              <option value='DRAFT'>Bản nháp</option>
+              <option value='ACTIVE'>Đang mở</option>
+              <option value='CLOSED'>Đã đóng</option>
+              <option value='EXPIRED'>Hết hạn</option>
             </select>
 
             <button
@@ -322,20 +320,20 @@ function SessionsPage() {
               disabled={loading}
               className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
             >
-              Refresh
+              Tải lại
             </button>
           </div>
         </div>
 
         {loading && (
           <p className='text-gray-500'>
-            Loading sessions...
+            Đang tải phiên…
           </p>
         )}
 
         {!loading && filteredSessions.length === 0 && (
           <p className='text-gray-500'>
-            No sessions found.
+            Chưa có phiên phù hợp.
           </p>
         )}
 
@@ -345,19 +343,19 @@ function SessionsPage() {
               <thead>
                 <tr className='bg-gray-100'>
                   <th className='text-left p-3 border-b'>
-                    Session
+                    Phiên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Class ID
+                    Mã lớp
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Status
+                    Trạng thái
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Action
+                    Thao tác
                   </th>
                 </tr>
               </thead>
@@ -387,7 +385,7 @@ function SessionsPage() {
                           session.status
                         )}`}
                       >
-                        {session.status || 'DRAFT'}
+                        {{ DRAFT: 'Bản nháp', ACTIVE: 'Đang mở', CLOSED: 'Đã đóng', EXPIRED: 'Hết hạn' }[session.status] || session.status}
                       </span>
                     </td>
 
@@ -399,7 +397,7 @@ function SessionsPage() {
                               onClick={() => handleStart(session.id)}
                               className='bg-green-500 text-white px-3 py-1 rounded-lg hover:bg-green-600'
                             >
-                              Start
+                              Mở phiên
                             </button>
                           )}
 
@@ -408,15 +406,16 @@ function SessionsPage() {
                             onClick={() => handleClose(session.id)}
                             className='bg-yellow-500 text-white px-3 py-1 rounded-lg hover:bg-yellow-600'
                           >
-                            Close
+                            Đóng phiên
                           </button>
                         )}
 
                         <button
+                          disabled={session.status !== 'DRAFT'}
                           onClick={() => handleDelete(session.id)}
                           className='bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600'
                         >
-                          Delete
+                          Xóa
                         </button>
                       </div>
                     </td>

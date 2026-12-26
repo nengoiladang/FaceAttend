@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import useInitialLoad from '../utils/useInitialLoad'
+import { asUTC } from '../utils/recognition'
+import { useMemo, useState } from 'react'
 import { getDashboardStats } from '../api/dashboardApi'
 
 function DashboardPage() {
@@ -10,7 +12,7 @@ function DashboardPage() {
 
   const selectedClassLabel = useMemo(() => {
     const classItem = classes.find((item) => item.id === classId)
-    return classItem ? `${classItem.id} - ${classItem.name}` : 'All classes'
+    return classItem ? `${classItem.id} - ${classItem.name}` : 'Tất cả lớp'
   }, [classes, classId])
 
   const fetchDashboard = async (nextClassId = classId) => {
@@ -22,21 +24,15 @@ function DashboardPage() {
 
       setClasses(data.classes || [])
       setAttendanceRecords(data.attendanceRecords || [])
-
-      if (!nextClassId && data.classes?.length > 0) {
-        setClassId(data.classes[0].id)
-      }
     } catch (fetchError) {
       console.error(fetchError)
-      setError('Cannot load student dashboard.')
+      setError('Không tải được dữ liệu điểm danh.')
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => {
-    fetchDashboard('')
-  }, [])
+  useInitialLoad(() => fetchDashboard(''))
 
   const handleClassChange = (event) => {
     const nextClassId = event.target.value
@@ -47,7 +43,7 @@ function DashboardPage() {
   const formatTime = (ts) => {
     if (!ts) return '-'
     try {
-      const date = new Date(ts)
+      const date = asUTC(ts)
       if (Number.isNaN(date.getTime())) return ts
       return date.toLocaleString('vi-VN', {
         year: 'numeric',
@@ -56,6 +52,7 @@ function DashboardPage() {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
+        timeZone: 'Asia/Ho_Chi_Minh',
       })
     } catch {
       return ts
@@ -64,12 +61,7 @@ function DashboardPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='rounded-3xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-700 text-white p-8 shadow-xl'>
-        <h1 className='text-4xl font-bold mb-3'>
-        Dashboard
-        </h1>
-
-      </div>
+      <header><h1>Tổng quan</h1><p className="muted">Theo dõi các buổi học bạn đã điểm danh.</p></header>
 
       {error && (
         <div className='bg-red-100 text-red-700 p-4 rounded-lg max-w-4xl'>
@@ -81,7 +73,7 @@ function DashboardPage() {
         <div className='flex flex-col gap-3 md:flex-row md:items-end md:justify-between'>
           <div className='min-w-[260px]'>
             <label className='block font-semibold mb-2'>
-              Class ID
+              Mã lớp
             </label>
 
             <select
@@ -90,7 +82,7 @@ function DashboardPage() {
               className='w-full border rounded-lg px-3 py-2'
               disabled={loading || classes.length === 0}
             >
-              <option value=''>All classes</option>
+              <option value=''>Tất cả lớp</option>
               {classes.map((classItem) => (
                 <option key={classItem.id} value={classItem.id}>
                   {classItem.id} - {classItem.name}
@@ -104,7 +96,7 @@ function DashboardPage() {
             disabled={loading}
             className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
           >
-            {loading ? 'Loading...' : 'Refresh'}
+            {loading ? 'Đang tải…' : 'Tải lại'}
           </button>
         </div>
       </div>
@@ -112,7 +104,7 @@ function DashboardPage() {
       <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
         <div className='bg-white rounded-xl shadow-md p-6'>
           <p className='text-gray-500 mb-2'>
-            Selected Class
+            Lớp đã chọn
           </p>
 
           <h2 className='text-2xl font-bold text-blue-600'>
@@ -122,29 +114,29 @@ function DashboardPage() {
 
         <div className='bg-white rounded-xl shadow-md p-6'>
           <p className='text-gray-500 mb-2'>
-            Sessions You Attended
+            Số lượt có mặt
           </p>
 
           <h2 className='text-4xl font-bold text-green-600'>
-            {attendanceRecords.length}
+            {attendanceRecords.filter(r => r.status === 'PRESENT').length}
           </h2>
         </div>
       </div>
 
       <div className='bg-white rounded-xl shadow-md p-6'>
         <h2 className='text-2xl font-semibold mb-4'>
-          Attendance Records
+          Chi tiết điểm danh
         </h2>
 
         {loading && (
           <p className='text-gray-500'>
-            Loading attendance records...
+            Đang tải bản ghi…
           </p>
         )}
 
         {!loading && attendanceRecords.length === 0 && (
           <p className='text-gray-500'>
-            No attendance records found for the selected class.
+            Chưa có bản ghi cho lớp đã chọn.
           </p>
         )}
 
@@ -154,31 +146,31 @@ function DashboardPage() {
               <thead>
                 <tr className='bg-gray-100'>
                   <th className='text-left p-3 border-b'>
-                    Time
+                    Thời gian
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Class ID
+                    Mã lớp
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Session
+                    Phiên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Student ID
+                    Mã sinh viên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Full Name
+                    Họ và tên
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Status
+                    Trạng thái
                   </th>
 
                   <th className='text-left p-3 border-b'>
-                    Confidence
+                    Tương đồng
                   </th>
                 </tr>
               </thead>
@@ -208,7 +200,7 @@ function DashboardPage() {
 
                     <td className='p-3 border-b'>
                       <span className='bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-semibold'>
-                        {item.status || 'PRESENT'}
+                        {item.status === 'PRESENT' ? 'Có mặt' : item.status}
                       </span>
                     </td>
 

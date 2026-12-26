@@ -5,10 +5,7 @@ from services.store import (
     blacklist_token,
     build_user_response,
     get_current_user,
-    get_optional_current_user,
     issue_token_pair,
-    infer_role_from_email,
-    ensure_default_demo_users,
 )
 from app import db
 
@@ -17,27 +14,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login")
 async def login(payload: LoginRequest):
-    ensure_default_demo_users()
     user = db.get_user_by_email(payload.email)
-    if user is None:
-        if payload.password != "123456":
-            raise HTTPException(status_code=401, detail="Invalid credentials")
-
-        user = {
-            "id": payload.email,
-            "email": payload.email,
-            "password": payload.password,
-            "full_name": payload.email.split("@")[0].replace(".", " ").title(),
-            "role": infer_role_from_email(payload.email),
-        }
-        try:
-            db.save_user(user)
-        except Exception:
-            # fallback to in-memory if DB unavailable
-            from services.store import USERS as _USERS
-
-            _USERS[user["id"]] = user
-    elif user["password"] != payload.password:
+    if not user or user["password"] != payload.password or user.get("status") != "active":
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     token_data = issue_token_pair(user)

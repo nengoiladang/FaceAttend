@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import useInitialLoad from '../utils/useInitialLoad'
+import { useMemo, useState } from 'react'
 import {
   addStudentToClass,
   createClass,
@@ -34,7 +35,7 @@ function ClassesPage() {
       setStudents(data.students || data || [])
     } catch (fetchError) {
       console.error(fetchError)
-      setError('Cannot load students.')
+      setError('Không tải được sinh viên.')
     } finally {
       setStudentLoading(false)
     }
@@ -64,7 +65,7 @@ function ClassesPage() {
       setClasses(detailedClasses)
     } catch (fetchError) {
       console.error(fetchError)
-      setError('Cannot load classes.')
+      setError('Không tải được lớp học.')
     } finally {
       setLoading(false)
     }
@@ -74,9 +75,7 @@ function ClassesPage() {
     await Promise.all([fetchClasses(), fetchStudents()])
   }
 
-  useEffect(() => {
-    refreshAll()
-  }, [])
+  useInitialLoad(refreshAll)
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -90,12 +89,12 @@ function ClassesPage() {
     event.preventDefault()
 
     if (!form.name.trim()) {
-      setError('Please fill class name.')
+      setError('Nhập tên lớp học.')
       return
     }
 
     if (!isEditing && !form.classId.trim()) {
-      setError('Please fill class ID.')
+      setError('Nhập mã lớp học.')
       return
     }
 
@@ -129,8 +128,8 @@ function ClassesPage() {
       const backendMessage = submitError.response?.data?.detail
       setError(
         backendMessage
-          ? `Cannot save class: ${backendMessage}`
-          : 'Cannot save class.'
+          ? `Không lưu được lớp học: ${backendMessage}`
+          : 'Không lưu được lớp học.'
       )
     } finally {
       setLoading(false)
@@ -148,7 +147,7 @@ function ClassesPage() {
   }
 
   const handleDelete = async (classId) => {
-    const confirmed = window.confirm('Are you sure you want to delete this class?')
+    const confirmed = window.confirm('Xóa lớp học này?')
     if (!confirmed) return
 
     try {
@@ -164,8 +163,8 @@ function ClassesPage() {
       const backendMessage = deleteError.response?.data?.detail
       setError(
         backendMessage
-          ? `Cannot delete class: ${backendMessage}`
-          : 'Cannot delete class.'
+          ? `Không xóa được lớp học: ${backendMessage}`
+          : 'Không xóa được lớp học.'
       )
     } finally {
       setLoading(false)
@@ -186,7 +185,7 @@ function ClassesPage() {
   const handleAddStudent = async (classId) => {
     const studentId = selectedStudentByClass[classId]
     if (!studentId) {
-      setError('Please select a student first.')
+      setError('Hãy chọn một sinh viên.')
       return
     }
 
@@ -204,8 +203,8 @@ function ClassesPage() {
       const backendMessage = addError.response?.data?.detail
       setError(
         backendMessage
-          ? `Cannot add student to class: ${backendMessage}`
-          : 'Cannot add student to class.'
+          ? `Không thể thêm sinh viên vào lớp: ${backendMessage}`
+          : 'Không thể thêm sinh viên vào lớp.'
       )
     } finally {
       setLoading(false)
@@ -223,8 +222,8 @@ function ClassesPage() {
       const backendMessage = removeError.response?.data?.detail
       setError(
         backendMessage
-          ? `Cannot remove student: ${backendMessage}`
-          : 'Cannot remove student.'
+          ? `Không thể xóa sinh viên khỏi lớp: ${backendMessage}`
+          : 'Không thể xóa sinh viên khỏi lớp.'
       )
     } finally {
       setLoading(false)
@@ -243,11 +242,11 @@ function ClassesPage() {
     <div className='space-y-6'>
       <div>
         <h1 className='text-4xl font-bold mb-2'>
-          Classes Management
+          Lớp học
         </h1>
 
         <p className='text-gray-500'>
-          Create, edit, delete classes and manage students inside each class.
+          Quản lý thông tin lớp học và danh sách sinh viên.
         </p>
       </div>
 
@@ -263,7 +262,7 @@ function ClassesPage() {
       >
         <div className='flex items-center justify-between gap-4'>
           <h2 className='text-2xl font-semibold'>
-            {isEditing ? 'Edit Class' : 'Add New Class'}
+            {isEditing ? 'Sửa lớp học' : 'Thêm lớp học'}
           </h2>
 
           {isEditing && (
@@ -272,7 +271,7 @@ function ClassesPage() {
               onClick={() => setForm({ id: '', classId: '', name: '', description: '' })}
               className='text-sm text-gray-600 hover:text-gray-900'
             >
-              Cancel edit
+              Hủy
             </button>
           )}
         </div>
@@ -280,7 +279,7 @@ function ClassesPage() {
         <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
           <div>
             <label className='block font-semibold mb-2'>
-              Class ID
+              Mã lớp
             </label>
 
             <input
@@ -288,14 +287,14 @@ function ClassesPage() {
               value={form.classId}
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: AI-01'
+              placeholder='AI-01'
               disabled={isEditing}
             />
           </div>
 
           <div>
             <label className='block font-semibold mb-2'>
-              Class Name
+              Tên lớp
             </label>
 
             <input
@@ -303,13 +302,13 @@ function ClassesPage() {
               value={form.name}
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: AI System Engineering'
+              placeholder='Kỹ thuật hệ thống AI'
             />
           </div>
 
           <div>
             <label className='block font-semibold mb-2'>
-              Description
+              Mô tả
             </label>
 
             <input
@@ -317,7 +316,7 @@ function ClassesPage() {
               value={form.description}
               onChange={handleChange}
               className='w-full border rounded-lg px-3 py-2'
-              placeholder='Example: Main class for AI students'
+              placeholder='Mô tả học phần'
             />
           </div>
         </div>
@@ -327,7 +326,7 @@ function ClassesPage() {
           disabled={loading}
           className='bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400'
         >
-          {loading ? 'Saving...' : isEditing ? 'Update Class' : 'Create Class'}
+          {loading ? 'Đang lưu…' : isEditing ? 'Cập nhật lớp' : 'Tạo lớp'}
         </button>
       </form>
 
@@ -335,11 +334,11 @@ function ClassesPage() {
         <div className='flex items-center justify-between mb-4'>
           <div>
             <h2 className='text-2xl font-semibold'>
-              Class List
+              Danh sách lớp
             </h2>
 
             <p className='text-gray-500'>
-              Total: {classes.length} classes
+              {classes.length} lớp học
             </p>
           </div>
 
@@ -349,17 +348,17 @@ function ClassesPage() {
               disabled={loading || studentLoading}
               className='bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:bg-gray-400'
             >
-              Refresh
+              Tải lại
             </button>
           </div>
         </div>
 
         {loading && (
-          <p className='text-gray-500'>Loading classes...</p>
+          <p className='text-gray-500'>Đang tải lớp học…</p>
         )}
 
         {!loading && classes.length === 0 && (
-          <p className='text-gray-500'>No classes found.</p>
+          <p className='text-gray-500'>Chưa có lớp học.</p>
         )}
 
         <div className='grid grid-cols-1 xl:grid-cols-2 gap-4'>
@@ -387,7 +386,7 @@ function ClassesPage() {
                       onClick={() => toggleExpand(classItem.id)}
                       className='bg-blue-500 text-white px-3 py-1 rounded-lg hover:bg-blue-600'
                     >
-                      {expandedClassId === classItem.id ? 'Hide Students' : 'Show Students'}
+                      {expandedClassId === classItem.id ? 'Thu gọn' : 'Xem sinh viên'}
                     </button>
 
                     <button
@@ -395,7 +394,7 @@ function ClassesPage() {
                       onClick={() => handleEdit(classItem)}
                       className='bg-yellow-500 text-white px-3 py-1 rounded-lg hover:bg-yellow-600'
                     >
-                      Edit
+                      Sửa
                     </button>
 
                     <button
@@ -403,13 +402,13 @@ function ClassesPage() {
                       onClick={() => handleDelete(classItem.id)}
                       className='bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600'
                     >
-                      Delete
+                      Xóa
                     </button>
                   </div>
                 </div>
 
                 <div className='text-sm text-gray-500'>
-                  Students in class: {classStudents.length}
+                  {classStudents.length} sinh viên
                 </div>
 
                 {expandedClassId === classItem.id && (
@@ -417,7 +416,7 @@ function ClassesPage() {
                     <div className='flex gap-2 items-end'>
                       <div className='flex-1'>
                         <label className='block font-semibold mb-2'>
-                          Add Student
+                          Thêm sinh viên
                         </label>
 
                         <select
@@ -426,7 +425,7 @@ function ClassesPage() {
                           className='w-full border rounded-lg px-3 py-2'
                           disabled={studentLoading}
                         >
-                          <option value=''>Select student</option>
+                          <option value=''>Chọn sinh viên</option>
                           {availableStudents.map((student) => {
                             const studentId = student.id || student.studentId
                             return (
@@ -444,20 +443,20 @@ function ClassesPage() {
                         disabled={loading || studentLoading}
                         className='bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 disabled:bg-gray-400'
                       >
-                        Add
+                        Thêm
                       </button>
                     </div>
 
                     {classStudents.length === 0 ? (
-                      <p className='text-gray-500'>No students in this class.</p>
+                      <p className='text-gray-500'>Lớp chưa có sinh viên.</p>
                     ) : (
                       <div className='overflow-x-auto'>
                         <table className='w-full border-collapse'>
                           <thead>
                             <tr className='bg-gray-100'>
-                              <th className='text-left p-3 border-b'>Student</th>
-                              <th className='text-left p-3 border-b'>Student ID</th>
-                              <th className='text-left p-3 border-b'>Action</th>
+                              <th className='text-left p-3 border-b'>Sinh viên</th>
+                              <th className='text-left p-3 border-b'>Mã sinh viên</th>
+                              <th className='text-left p-3 border-b'>Thao tác</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -478,7 +477,7 @@ function ClassesPage() {
                                       onClick={() => handleRemoveStudent(classItem.id, studentId)}
                                       className='bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600'
                                     >
-                                      Remove
+                                      Bỏ khỏi lớp
                                     </button>
                                   </td>
                                 </tr>

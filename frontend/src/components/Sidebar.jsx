@@ -1,117 +1,51 @@
+import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import {
-  clearAuthData,
-  getRole,
-  getUser,
-} from '../utils/authStorage'
+import { ScanFace, CalendarDays, Users, BookOpen, History, Settings2, UserRoundCog, LogOut, Menu, X, LayoutDashboard } from 'lucide-react'
+import { clearAuthData, getRole, getUser } from '../utils/authStorage'
+import { logout } from '../api/authApi'
+import FaceMark from './FaceMark'
 
-function Sidebar() {
-  const navigate = useNavigate()
-  const role = getRole()
-  const user = getUser()
+const staff = [
+  ['/attendance', 'Điểm danh', ScanFace], ['/sessions', 'Phiên điểm danh', CalendarDays],
+  ['/classes', 'Lớp học', BookOpen], ['/history', 'Lịch sử', History],
+]
+const admin = [['/students', 'Sinh viên', Users], ['/users', 'Tài khoản', UserRoundCog], ['/settings', 'Cài đặt', Settings2]]
+const titles = { admin: 'Quản trị viên', teacher: 'Giảng viên', student: 'Sinh viên' }
 
-  const menuItems = [
-    {
-      label: 'Dashboard',
-      path: '/dashboard',
-      roles: ['student'],
-    },
-    {
-      label: 'Attendance',
-      path: '/attendance',
-      roles: ['admin', 'teacher'],
-    },
-    {
-      label: 'Classes',
-      path: '/classes',
-      roles: ['admin', 'teacher'],
-    },
-    {
-      label: 'Sessions',
-      path: '/sessions',
-      roles: ['admin', 'teacher'],
-    },
-    {
-      label: 'Students',
-      path: '/students',
-      roles: ['admin'],
-    },
-    {
-      label: 'Users',
-      path: '/users',
-      roles: ['admin'],
-    },
-    {
-      label: 'History',
-      path: '/history',
-      roles: ['admin', 'teacher'],
-    },
-    {
-      label: 'Settings',
-      path: '/settings',
-      roles: ['admin'],
-    },
-  ]
-
-  const visibleMenuItems = menuItems.filter((item) =>
-    item.roles.includes(role)
-  )
-
-  const handleLogout = () => {
-    clearAuthData()
-    navigate('/login')
-  }
-
-  return (
-    <aside className='h-screen w-64 bg-white shadow-md p-5 flex flex-col'>
-      <div className='mb-8'>
-        <h1 className='text-2xl font-bold text-blue-600'>
-          FaceAttend
-        </h1>
-
-        <p className='text-sm text-gray-500'>
-          AI Attendance System
-        </p>
-      </div>
-
-      <nav className='space-y-2'>
-        {visibleMenuItems.map((item) => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            className={({ isActive }) =>
-              isActive
-                ? 'block px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold'
-                : 'block px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100'
-            }
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className='mt-auto border-t pt-4'>
-        {user && (
-          <div className='mb-3'>
-            <p className='font-semibold text-gray-800'>
-              {user.fullName}
-            </p>
-
-            <p className='text-sm text-gray-500'>
-              Role: {user.role}
-            </p>
-          </div>
-        )}
-
-        <button
-          onClick={handleLogout}
-          className='w-full bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600'
-        >
-          Logout
-        </button>
-      </div>
-    </aside>
-  )
+function Links({ items, close }) {
+  return items.map(([url, title, Icon]) => (
+    <NavLink key={url} to={url} onClick={close}><Icon size={19} />{title}</NavLink>
+  ))
 }
 
-export default Sidebar
+export default function Sidebar() {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const role = getRole()
+  const user = getUser()
+  const close = () => setOpen(false)
+  async function signOut() {
+    try { await logout() } finally {
+      clearAuthData()
+      navigate('/login', { replace: true })
+    }
+  }
+
+  return <aside className="sidebar">
+    <div className="brand-wrap"><FaceMark />
+      <button className="mobile-menu" onClick={() => setOpen(!open)} aria-label="Trình đơn" aria-expanded={open}>{open ? <X /> : <Menu />}</button>
+    </div>
+    <div className={'nav-body' + (open ? ' expanded' : '')}>
+      <nav>
+        <small>Không gian làm việc</small>
+        <Links items={role === 'student' ? [['/dashboard', 'Tổng quan', LayoutDashboard]] : staff} close={close}/>
+        {role === 'admin' && <><small>Quản trị</small><Links items={admin} close={close}/></>}
+      </nav>
+      <div className="account">
+        <span className="initial">{user?.fullName?.[0] || 'A'}</span>
+        <div><strong>{user?.fullName}</strong><p>{titles[role]}</p></div>
+        <button onClick={signOut} title="Đăng xuất" aria-label="Đăng xuất"><LogOut size={18}/></button>
+      </div>
+    </div>
+  </aside>
+}

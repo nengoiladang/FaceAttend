@@ -2,7 +2,6 @@ import {
   BrowserRouter,
   Routes,
   Route,
-  Navigate,
 } from 'react-router-dom'
 
 import DashboardPage from '../pages/DashboardPage'
@@ -13,7 +12,6 @@ import HistoryPage from '../pages/HistoryPage'
 import LoginPage from '../pages/LoginPage'
 
 import MainLayout from '../layouts/MainLayout'
-import ProtectedRoute from './ProtectedRoute'
 import AdminRoute from './AdminRoute'
 import DefaultRedirect from './DefaultRedirect'
 import UsersPage from '../pages/UsersPage'

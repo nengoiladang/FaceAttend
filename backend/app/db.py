@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import create_engine, text
@@ -15,6 +15,11 @@ POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "password")
 POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT", "5432")
 POSTGRES_DB = os.getenv("POSTGRES_DB", "attendance_db")
+
+
+def _utc_timestamp() -> datetime:
+    # Existing columns store UTC in TIMESTAMP WITHOUT TIME ZONE.
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _build_url() -> str:
@@ -273,8 +278,8 @@ def create_user(user: dict[str, Any]) -> dict[str, Any]:
             full_name=user.get("full_name"),
             role=user.get("role"),
             status=user.get("status") or "active",
-            created_at=_parse_iso(user.get("created_at")) or datetime.utcnow(),
-            updated_at=_parse_iso(user.get("updated_at")) or datetime.utcnow(),
+            created_at=_parse_iso(user.get("created_at")) or _utc_timestamp(),
+            updated_at=_parse_iso(user.get("updated_at")) or _utc_timestamp(),
         )
         db.add(obj)
         db.commit()
@@ -294,7 +299,7 @@ def update_user(user_id: str, changes: dict[str, Any]) -> dict[str, Any] | None:
                 continue
             if hasattr(obj, key):
                 setattr(obj, key, value)
-        obj.updated_at = datetime.utcnow()
+        obj.updated_at = _utc_timestamp()
         db.add(obj)
         db.commit()
         return _obj_to_dict(obj)
@@ -337,8 +342,8 @@ def create_student(student: dict[str, Any]) -> dict[str, Any]:
             face_status=student.get("face_status"),
             face_vector_id=student.get("face_vector_id"),
             face_image_url=student.get("face_image_url"),
-            created_at=_parse_iso(student.get("created_at")) or datetime.utcnow(),
-            updated_at=_parse_iso(student.get("updated_at")) or datetime.utcnow(),
+            created_at=_parse_iso(student.get("created_at")) or _utc_timestamp(),
+            updated_at=_parse_iso(student.get("updated_at")) or _utc_timestamp(),
         )
         db.add(obj)
         db.commit()
@@ -362,7 +367,7 @@ def update_student(student_id: str, changes: dict[str, Any]) -> dict[str, Any] |
                 continue
             if hasattr(obj, key):
                 setattr(obj, key, value)
-        obj.updated_at = datetime.utcnow()
+        obj.updated_at = _utc_timestamp()
         db.add(obj)
         db.commit()
         return _obj_to_dict(obj)
@@ -454,8 +459,8 @@ def create_class(class_item: dict[str, Any]) -> dict[str, Any]:
             description=class_item.get("description"),
             teacher_id=class_item.get("teacher_id"),
             student_ids=','.join(class_item.get("student_ids", [])),
-            created_at=_parse_iso(class_item.get("created_at")) or datetime.utcnow(),
-            updated_at=_parse_iso(class_item.get("updated_at")) or datetime.utcnow(),
+            created_at=_parse_iso(class_item.get("created_at")) or _utc_timestamp(),
+            updated_at=_parse_iso(class_item.get("updated_at")) or _utc_timestamp(),
         )
         db.add(obj)
         db.commit()
@@ -476,7 +481,7 @@ def update_class(class_id: str, changes: dict[str, Any]) -> dict[str, Any] | Non
             obj.description = changes.get("description")
         if "teacher_id" in changes:
             obj.teacher_id = changes.get("teacher_id")
-        obj.updated_at = datetime.utcnow()
+        obj.updated_at = _utc_timestamp()
         db.add(obj)
         db.commit()
         return _obj_to_dict(obj)
@@ -525,8 +530,8 @@ def create_session(session: dict[str, Any]) -> dict[str, Any]:
             status=session.get("status"),
             started_at=_parse_iso(session.get("started_at")),
             closed_at=_parse_iso(session.get("closed_at")),
-            created_at=_parse_iso(session.get("created_at")) or datetime.utcnow(),
-            updated_at=_parse_iso(session.get("updated_at")) or datetime.utcnow(),
+            created_at=_parse_iso(session.get("created_at")) or _utc_timestamp(),
+            updated_at=_parse_iso(session.get("updated_at")) or _utc_timestamp(),
         )
         db.add(obj)
         db.commit()
@@ -543,8 +548,10 @@ def update_session(session_id: str, changes: dict[str, Any]) -> dict[str, Any] |
             return None
         for k, v in changes.items():
             if hasattr(obj, k):
+                if k in {"started_at", "closed_at", "recognized_at", "updated_at"} and isinstance(v, str):
+                    v = _parse_iso(v)
                 setattr(obj, k, v)
-        obj.updated_at = datetime.utcnow()
+        obj.updated_at = _utc_timestamp()
         db.add(obj)
         db.commit()
         return _obj_to_dict(obj)
@@ -604,8 +611,8 @@ def create_attendance(record: dict[str, Any]) -> dict[str, Any]:
             confidence=record.get("confidence"),
             image_url=record.get("image_url"),
             recognized_at=_parse_iso(record.get("recognized_at")),
-            created_at=_parse_iso(record.get("created_at")) or datetime.utcnow(),
-            updated_at=_parse_iso(record.get("updated_at")) or datetime.utcnow(),
+            created_at=_parse_iso(record.get("created_at")) or _utc_timestamp(),
+            updated_at=_parse_iso(record.get("updated_at")) or _utc_timestamp(),
             marked_by=record.get("marked_by"),
             note=record.get("note"),
         )
@@ -624,8 +631,10 @@ def update_attendance(attendance_id: str, changes: dict[str, Any]) -> dict[str, 
             return None
         for k, v in changes.items():
             if hasattr(obj, k):
+                if k in {"started_at", "closed_at", "recognized_at", "updated_at"} and isinstance(v, str):
+                    v = _parse_iso(v)
                 setattr(obj, k, v)
-        obj.updated_at = datetime.utcnow()
+        obj.updated_at = _utc_timestamp()
         db.add(obj)
         db.commit()
         return _obj_to_dict(obj)

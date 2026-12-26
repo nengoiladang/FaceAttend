@@ -1,20 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from schemas.common import ClassCreateRequest, ClassUpdateRequest
-from services.store import build_class_payload, get_optional_current_user, iso_now, make_id
+from services.store import build_class_payload, get_staff_user, iso_now, make_id
 from app import db
 
 router = APIRouter(prefix="/classes", tags=["classes"])
 
 
 @router.get("")
-async def get_classes(current_user: dict = Depends(get_optional_current_user)):
+async def get_classes(current_user: dict = Depends(get_staff_user)):
     classes = db.list_classes()
     return [build_class_payload(class_item) for class_item in classes]
 
 
 @router.post("")
-async def create_class(payload: ClassCreateRequest, current_user: dict = Depends(get_optional_current_user)):
+async def create_class(payload: ClassCreateRequest, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -35,7 +35,7 @@ async def create_class(payload: ClassCreateRequest, current_user: dict = Depends
 
 
 @router.get("/{class_id}")
-async def get_class_detail(class_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def get_class_detail(class_id: str, current_user: dict = Depends(get_staff_user)):
     class_item = db.get_class(class_id)
     if not class_item:
         raise HTTPException(status_code=404, detail="Class not found")
@@ -43,7 +43,7 @@ async def get_class_detail(class_id: str, current_user: dict = Depends(get_optio
 
 
 @router.put("/{class_id}")
-async def update_class(class_id: str, payload: ClassUpdateRequest, current_user: dict = Depends(get_optional_current_user)):
+async def update_class(class_id: str, payload: ClassUpdateRequest, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -62,7 +62,7 @@ async def update_class(class_id: str, payload: ClassUpdateRequest, current_user:
 
 
 @router.delete("/{class_id}")
-async def delete_class(class_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def delete_class(class_id: str, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -74,7 +74,7 @@ async def delete_class(class_id: str, current_user: dict = Depends(get_optional_
 
 
 @router.post("/{class_id}/students")
-async def add_student_to_class(class_id: str, payload: dict, current_user: dict = Depends(get_optional_current_user)):
+async def add_student_to_class(class_id: str, payload: dict, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 
@@ -90,7 +90,7 @@ async def add_student_to_class(class_id: str, payload: dict, current_user: dict 
 
 
 @router.delete("/{class_id}/students/{student_id}")
-async def remove_student_from_class(class_id: str, student_id: str, current_user: dict = Depends(get_optional_current_user)):
+async def remove_student_from_class(class_id: str, student_id: str, current_user: dict = Depends(get_staff_user)):
     if current_user["role"] not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Not allowed")
 

@@ -75,10 +75,14 @@ class SessionCreateRequest(BaseModel):
     class_id: str = Field(alias="classId")
 
 
-class RecognizePayload(BaseModel):
-    image: str
+class ChallengePayload(BaseModel):
     class_id: str = Field(alias="classId")
     session_id: str = Field(alias="sessionId")
+
+
+class RecognizePayload(ChallengePayload):
+    challenge_id: str = Field(alias="challengeId", pattern=r"^[a-zA-Z0-9_-]{32}$")
+    images: list[str] = Field(min_length=3, max_length=3)
 
 
 class ManualAttendanceRequest(BaseModel):

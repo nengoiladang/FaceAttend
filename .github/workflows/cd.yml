@@ -41,15 +41,25 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/face-attendance-backend:latest
             ghcr.io/${{ github.repository_owner }}/face-attendance-backend:${{ github.sha }}
 
-      - name: Build and push frontend image
+      - name: Build and push frontend user image
         uses: docker/build-push-action@v4
         with:
           context: .
-          file: ./frontend/Dockerfile
+          file: ./frontend/Dockerfile.user
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend:latest
-            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend-user:latest
+            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend-user:${{ github.sha }}
+
+      - name: Build and push frontend admin image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: ./frontend/Dockerfile.admin
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend-admin:latest
+            ghcr.io/${{ github.repository_owner }}/face-attendance-frontend-admin:${{ github.sha }}
 
       - name: Build and push worker image
         uses: docker/build-push-action@v4
